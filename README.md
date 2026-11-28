@@ -1,0 +1,14 @@
+# R-Type Leo MD-FX
+
+R-Type Leo (Irem, 1992, M92 arcade board) on a Mega Drive + 32X with the **Mega EverDrive PRO**: the arcade's V33 CPU
+and video run on the cart's FPGA (MiSTer's M92 core, slimmed), the 32X shows the pictures, the music plays from the SD
+card through **MD+**, the effects on the 32X. A cart game: no Sega CD.
+
+The M92 core lives here (`fpga/`) and is shared with [GunForce 2 32X CD-FX](https://github.com/MicroNut99/GunForce232x_CD-FX).
+
+| Round | What | Result |
+|---|---|---|
+| [docs/01](docs/01_PLAN.md), 28 Nov 2026 | the plan; the fit tests (IremM92_FX fit 1-3) | the slimmed M92 core fits the EP4CE15: 10,299 logic elements (67 %), 30 of 56 M9K, timing met at 40 MHz |
+
+You need your own `rtypeleo` ROM set. None of it is in this repository.
+Work folder: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX`. Read [CLAUDE.md](CLAUDE.md) first.

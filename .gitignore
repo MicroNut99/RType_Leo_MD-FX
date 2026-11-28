@@ -1,0 +1,18 @@
+# No game data in any repository, ever: ROM sets, recordings, pictures, dumps, builds.
+*.zip
+*.bin
+*.rom
+*.32X
+*.cue
+*.wav
+*.ppm
+*.png
+roms/
+build/
+work/
+dumps/
+ref/
+output_files/
+db/
+incremental_db/
+_to_delete/
