@@ -16,3 +16,5 @@ output_files/
 db/
 incremental_db/
 _to_delete/
+music/
+*.mp3
