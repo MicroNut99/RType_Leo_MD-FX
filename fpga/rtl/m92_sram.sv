@@ -9,8 +9,12 @@
 //   CPU0/CPU1  the V33's work RAM, 32 K words (both bytes in one word)      SRAM words 0x00000-0x07FFF
 //   VRAM       GA23's video RAM, 32 K words                                 SRAM words 0x08000-0x0FFFF
 //   BUFRAM     GA21's sprite / palette buffer, 8 K words                    SRAM words 0x10000-0x11FFF
-module m92_sram #(parameter [1:0] PRI0 = 2'd0, PRI1 = 2'd2, PRI2 = 2'd1,     // the order the ports are served in (0 CPU, 1 VRAM, 2 BUF)
-                  parameter [7:0] VRAM_URGENT = 8'd2) (                     // ... but VRAM first once it has waited this long
+module m92_sram #(
+    // each port's deadline: the clocks its data may take (the earliest deadline goes first, ties CPU, buffer, VRAM)
+    parameter [7:0] D_CPU = 8'd1,      // the CPU takes its data 2 clocks after its address when it catches up
+    parameter [7:0] D_BUF = 8'd2,      // GA21's copy: a word every 9 MHz clock
+    parameter [7:0] D_VRAM = 8'd4      // GA23: an address a pixel (6 clocks), the data wanted at the next
+) (
     input clk,
     input reset,
 
@@ -81,13 +85,15 @@ always_comb begin
     end
 end
 reg [1:0] pick; reg pick_ok;
+wire [8:0] slack0 = {1'b0, D_CPU} - (c_old[0] ? {1'b0, p_age[0]} : 9'd0);
+wire [8:0] slack1 = {1'b0, D_VRAM} - (c_old[1] ? {1'b0, p_age[1]} : 9'd0);
+wire [8:0] slack2 = {1'b0, D_BUF} - (c_old[2] ? {1'b0, p_age[2]} : 9'd0);
 always_comb begin
-    pick_ok = 1'b1;
-    if (c_valid[1] && c_old[1] && p_age[1] >= VRAM_URGENT) pick = 2'd1;
-    else if (c_valid[PRI0]) pick = PRI0;
-    else if (c_valid[PRI1]) pick = PRI1;
-    else if (c_valid[PRI2]) pick = PRI2;
-    else begin pick = 2'd0; pick_ok = 1'b0; end
+    pick_ok = c_valid[0] | c_valid[1] | c_valid[2];
+    pick = 2'd0;
+    if (c_valid[0] && (!c_valid[2] || $signed(slack0) <= $signed(slack2)) && (!c_valid[1] || $signed(slack0) <= $signed(slack1))) pick = 2'd0;
+    else if (c_valid[2] && (!c_valid[1] || $signed(slack2) <= $signed(slack1))) pick = 2'd2;
+    else if (c_valid[1]) pick = 2'd1;
 end
 wire        k_wr = c_old[pick] ? p_wr[pick] : n_wr[pick];
 wire [17:0] k_a  = c_old[pick] ? p_a[pick] : n_a[pick];

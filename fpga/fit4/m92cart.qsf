@@ -1,0 +1,36 @@
+# R-Type Leo MD-FX fit 4 (docs/05): the cart's M92 core alone on the EverDrive PRO's EP4CE15 - MiSTer's core with the
+# cart's SRAM, PSRAM, GA22 and sound latches (fpga/rtl, gen/ from the patch scripts), MiSTer's ROM cache kept; one
+# clock (clk_sys 40 MHz). Every pin virtual but the clock: map_ssf and the 32X's window come in fit 5.
+# MiSTer's core files from the IremM92_FX fit tests' copy (Arcade-IremM92_MiSTer at 68a4683, the same files).
+set_global_assignment -name FAMILY "Cyclone IV E"
+set_global_assignment -name DEVICE EP4CE15F23C8
+set_global_assignment -name TOP_LEVEL_ENTITY m92_cart_top
+set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
+set_global_assignment -name OPTIMIZATION_MODE "AGGRESSIVE AREA"
+set_global_assignment -name VHDL_INPUT_VERSION VHDL_2008
+set_global_assignment -name SDC_FILE m92cart.sdc
+set_instance_assignment -name VIRTUAL_PIN ON -to *
+set_instance_assignment -name VIRTUAL_PIN OFF -to clk_sys
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/ref/Arcade-IremM92_MiSTer-main/rtl/m92_pkg.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/ref/Arcade-IremM92_MiSTer-main/rtl/pal.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/ref/Arcade-IremM92_MiSTer-main/rtl/jtframe_frac_cen.v
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/ref/Arcade-IremM92_MiSTer-main/rtl/m92_pic.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/ref/Arcade-IremM92_MiSTer-main/rtl/ga21.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/ref/Arcade-IremM92_MiSTer-main/rtl/ga22_linebuffer.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/ref/Arcade-IremM92_MiSTer-main/rtl/ga23.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/ref/Arcade-IremM92_MiSTer-main/rtl/ga23_sdram.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/ref/Arcade-IremM92_MiSTer-main/rtl/ga23_shifter.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/ref/Arcade-IremM92_MiSTer-main/rtl/ga23_layer.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/ref/Arcade-IremM92_MiSTer-main/rtl/palram.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/ref/Arcade-IremM92_MiSTer-main/rtl/rom_cache.sv
+set_global_assignment -name QIP_FILE ../../../IremM92_FX/ref/Arcade-IremM92_MiSTer-main/rtl/nec_core/v33.qip
+set_global_assignment -name SYSTEMVERILOG_FILE gen/m92.sv
+set_global_assignment -name SYSTEMVERILOG_FILE gen/ga22.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/m92_sram.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/m92_psram.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/m92_sound_cart.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/m92_cart_top.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/fit3/common/dpramv_ext.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/fit3/common/objram.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/fit3/common/eeprom_stub.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../../../IremM92_FX/fit2/cheat_stub.sv

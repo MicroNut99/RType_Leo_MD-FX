@@ -63,6 +63,17 @@ int main(int argc, char** argv) {
     struct PReq { int ch = 0; uint32_t addr = 0; long t0 = 0; int need[2] = {0, 0}, taken[2] = {0, 0}, done[2] = {0, 0}; };
     std::vector<PReq> preq; int chip_busy[2] = {-1, -1}; long chip_until[2] = {0, 0};
     long wsum[3] = {0, 0, 0}, wmax[3] = {0, 0, 0};
+    int CPU_FIX = getenv("TB_CPU_FIX") ? atoi(getenv("TB_CPU_FIX")) : 0;
+    int VID_IDEAL = getenv("TB_VID_IDEAL") ? atoi(getenv("TB_VID_IDEAL")) : 0;
+    // TB_ORDER: the chips' order, three digits of 0 bg, 1 sprite, 2 cpu (default 012: the tiles first, their deadline
+    // is the pixel; the sprites draw a line ahead; the CPU makes up its waits)
+    int ORD[3] = {0, 1, 2};
+    if (getenv("TB_ORDER")) for (int i = 0; i < 3; i++) ORD[i] = getenv("TB_ORDER")[i] - '0';
+    int CHIPS = getenv("TB_CHIPS") ? atoi(getenv("TB_CHIPS")) : 2;      // 1: every word in one chip
+    struct Fix { int ch; uint32_t a; long t; };
+    std::vector<Fix> fixq;
+    long dce_max = 0;
+    long spr_line = 0, spr_lmax = 0, spr_hist[21] = {0};
     long rc = 0;                // ram clocks
     int frame = 0; bool pvb = false;
     std::vector<uint32_t> img(320 * 256); int x = 0, y = 0; bool phb = false;
@@ -92,16 +103,17 @@ int main(int argc, char** argv) {
         // the channels (sampled after the rising edge, as the controller's registers)
         t->sdr_bg_rdy = 0; t->sdr_sprite_rdy = 0; t->sdr_cpu_rdy = 0;
         bool r;
-        r = t->sdr_sprite_req; if (r && !spr.prev) pend.push_back({1, t->sdr_sprite_addr}); spr.prev = r;
+        r = t->sdr_sprite_req; if (r && !spr.prev) { pend.push_back({1, t->sdr_sprite_addr}); spr_line++; } spr.prev = r;
         r = t->sdr_bg_req;     if (r && !bg.prev)  pend.push_back({0, t->sdr_bg_addr});     bg.prev = r;
         r = t->sdr_cpu_req;    if (r && !cpu.prev) pend.push_back({2, t->sdr_cpu_addr});    cpu.prev = r;
         if (PST) {
             // TB_PSRAM=T: the cart's two PSRAM chips, words interleaved (an even word in chip 0, an odd in chip 1),
-            // each chip a word every T ram clocks, the requests' words taken in the controller's order (sprite, bg, cpu)
+            // each chip a word every T ram clocks, the requests' words taken in TB_ORDER
             for (auto& p : pend) {
+                if ((p.first == 2 && CPU_FIX) || (p.first != 2 && VID_IDEAL)) { fixq.push_back({p.first, p.second, rc + (p.first == 2 ? CPU_FIX : LAT)}); continue; }
                 PReq q; q.ch = p.first; q.addr = p.second; q.t0 = rc;
                 int nw = q.ch == 0 ? 2 : 4; uint32_t w = q.addr >> 1;
-                for (int i = 0; i < nw; i++) q.need[((w & ~3u) | ((w + i) & 3)) & 1]++;
+                for (int i = 0; i < nw; i++) q.need[CHIPS == 1 ? 0 : (((w & ~3u) | ((w + i) & 3)) & 1)]++;
                 preq.push_back(q);
             }
             pend.clear();
@@ -109,7 +121,7 @@ int main(int argc, char** argv) {
                 if (chip_busy[c] >= 0 && rc >= chip_until[c]) { preq[chip_busy[c]].done[c]++; chip_busy[c] = -1; }
                 if (chip_busy[c] < 0) {
                     int best = -1;
-                    for (int pri : {1, 0, 2}) { for (size_t i = 0; i < preq.size(); i++) if (preq[i].ch == pri && preq[i].taken[c] < preq[i].need[c]) { best = i; break; } if (best >= 0) break; }
+                    for (int pri : {ORD[0], ORD[1], ORD[2]}) { for (size_t i = 0; i < preq.size(); i++) if (preq[i].ch == pri && preq[i].taken[c] < preq[i].need[c]) { best = i; break; } if (best >= 0) break; }
                     if (best >= 0) { chip_busy[c] = best; preq[best].taken[c]++; chip_until[c] = rc + PST; }
                 }
             }
@@ -128,6 +140,16 @@ int main(int argc, char** argv) {
                 }
             }
             chip_busy[0] = map[0]; chip_busy[1] = map[1]; preq.swap(keep);
+            // TB_CPU_FIX=n: the CPU's ROM reads answered n ram clocks later, past the chips; TB_VID_IDEAL=1: the
+            // video's after TB_LAT - so two runs can differ in one thing only
+            for (size_t i = 0; i < fixq.size();) {
+                if (rc >= fixq[i].t) {
+                    if (fixq[i].ch == 0) { t->sdr_bg_dout = (uint32_t)burst(fixq[i].a, 2); t->sdr_bg_rdy = 1; }
+                    if (fixq[i].ch == 1) { t->sdr_sprite_dout = burst(fixq[i].a, 4); t->sdr_sprite_rdy = 1; }
+                    if (fixq[i].ch == 2) { t->sdr_cpu_dout = burst(fixq[i].a, 4); t->sdr_cpu_rdy = 1; }
+                    accesses[fixq[i].ch]++; fixq.erase(fixq.begin() + i);
+                } else i++;
+            }
         }
         else if (busy_ch >= 0 && rc >= busy_until) {
             if (busy_ch == 0) { t->sdr_bg_dout = (uint32_t)burst(busy_addr, 2); t->sdr_bg_rdy = 1; }
@@ -141,13 +163,19 @@ int main(int argc, char** argv) {
             for (int pri : {1, 0, 2}) { for (size_t i = 0; i < pend.size(); i++) if (pend[i].first == pri) { best = i; break; } if (best >= 0) break; }
             busy_ch = pend[best].first; busy_addr = pend[best].second; pend.erase(pend.begin() + best); busy_until = rc + LAT;
         }
+        if (sys) { long d = t->rootp->vlSymsp->TOP__m92.deferred_ce; if (d > dce_max) dce_max = d; }
         if (sys) { g_sysclk++; if (t->ce_pix) g_phase = 0; else g_phase = (g_phase + 1) % 6; }
         // video, on the pixel enable
         if (sys && t->ce_pix) {
             bool hb = t->HBlank, vb = t->VBlank;
             if (!hb && !vb && x < 320 && y < 256) img[y * 320 + x] = (t->R << 16) | (t->G << 8) | t->B;
             if (!hb) x++;
-            if (hb && !phb) { x = 0; if (!vb) y++; }
+            if (hb && !phb) {
+                x = 0; if (!vb) y++;
+                // the sprite chip's reads a line (GA22 draws the next line's sprites during this one)
+                if (spr_line > spr_lmax) spr_lmax = spr_line;
+                spr_hist[spr_line >= 200 ? 20 : spr_line / 10]++; spr_line = 0;
+            }
             phb = hb;
             if (vb && !pvb && play) {
                 // TB_PLAY=1: tools/m0/play.lua's inputs, frame for frame (no cheats): a coin, start, fire on and
@@ -200,6 +228,10 @@ int main(int argc, char** argv) {
         t->eval();
         rc++;
     }
+    fprintf(stderr, "sprite reads a line: %ld at most; lines with 0-9, 10-19, ... 190-199, 200+:", spr_lmax);
+    for (int i = 0; i < 21; i++) fprintf(stderr, " %ld", spr_hist[i]);
+    fprintf(stderr, "\n");
+    fprintf(stderr, "the CPU's deferred clocks (ROM waits not yet made up): %ld at most\n", dce_max);
     if (PST) fprintf(stderr, "psram (a word every %d ram clocks a chip): waits bg %.1f / %ld, sprite %.1f / %ld, cpu %.1f / %ld ram clocks (mean / max)\n", PST,
         accesses[0] ? wsum[0] / (double)accesses[0] : 0, wmax[0], accesses[1] ? wsum[1] / (double)accesses[1] : 0, wmax[1], accesses[2] ? wsum[2] / (double)accesses[2] : 0, wmax[2]);
     st_flush();
@@ -221,6 +253,8 @@ int main(int argc, char** argv) {
             fprintf(stderr, "sram %-4s %10u requests (%7.0f a frame), waited %.3f clocks on average, %u at most\n", pn[i], s.st_req[i],
                     s.st_req[i] / (double)(frame ? frame : 1), s.st_req[i] ? s.st_wait[i] / (double)s.st_req[i] : 0.0, s.st_wmax[i]);
         fprintf(stderr, "sram writes lost: %u\n", s.st_lost);
+        auto& g = t->rootp->vlSymsp->TOP__m92__ga22;
+        fprintf(stderr, "sprites (cart GA22): %u columns drawn, %u dropped at a line's end, the longest fetch %u clocks\n", g.st_cols, g.st_drop, g.st_wmax);
     }
 #endif
     if (getenv("TB_BUSLOG")) for (unsigned i = rn > 64 ? rn - 64 : 0; i < rn; i++)
