@@ -10,6 +10,7 @@ The M92 core lives here (`fpga/`) and is shared with [GunForce 2 32X CD-FX](http
 |---|---|---|
 | [docs/01](docs/01_PLAN.md), 28 Nov 2026 | the plan; the fit tests (IremM92_FX fit 1-3) | the slimmed M92 core fits the EP4CE15: 10,299 logic elements (67 %), 30 of 56 M9K, timing met at 40 MHz |
 | [docs/02](docs/02_MUSIC.md), 28 Nov 2026 | the music as MD+ tracks (`tools/split_md.sh`) | 10 tracks + a `.cue` in the work folder's `music\mdplus\`; which command plays which: M0 |
+| [docs/03](docs/03_M0_SOUND.md), 28 Nov 2026 | M0: the sound commands in MAME (`tools/m0/`) | 10 music commands, each matched to its track; 98 effects; the sound CPU answers 0x20 with 0x00 / 0x13 in turn |
 
 You need your own `rtypeleo` ROM set. None of it is in this repository.
 Work folder: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX`. Read [CLAUDE.md](CLAUDE.md) first.
