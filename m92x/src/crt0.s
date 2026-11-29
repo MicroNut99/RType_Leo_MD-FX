@@ -40,7 +40,7 @@
         .ascii  "GM 14021968-01"        /* Serial No. */
         .word   0x0000
         .ascii  "J6              "
-        .long   0x00000000,0x005FFFFF   /* ROM start, end */
+        .long   0x00000000,0x00B7FFFF   /* ROM start, end (the file: banks 0-22) */
         .long   0x00FF0000,0x00FFFFFF   /* RAM start, end */
 
 ! no save RAM: the cart's SRAM is the core's (its RAM, video RAM and pictures), and banks 28-31 are never used -

@@ -17,8 +17,8 @@
  * a second, C the last copy's time / the second's slowest in ms, W the last picture's run words (thousands; B: the
  * picture packed, 8 bits a pixel - the core's choice past 35,840 runs), L pictures
  * missed, X pictures cut by the core (the last good one shown), F pictures in the fixed palette, D the pixels its writer
- * lost (since its start), K or P the copy (plain cache lines / each primed: Mode + X switches it), M+ MD+ is there.
- * A photograph of it is the console's report. Mode held a second turns it off or on. */
+ * lost (since its start), K or P the copy (plain cache lines / each primed: the menu's COPY), M+ MD+ is there, E effects
+ * started. A photograph of it is the console's report. The menu's STATUS turns it off or on. */
 #include <stdint.h>
 #include "32x.h"
 #include "font8x8.h"
@@ -129,10 +129,12 @@ static void pad_send(void)                                          /* (each bla
     pad_one(0, pad_md);
     if (fit8) pad_one(1, two_players ? pad_md2 : 0xF000);
 }
+static void cheats_poke(void);
 void pri_vbi_handler(void)                                          /* the master's vertical blank */
 {
     gTicks++;
     if (pad_on) pad_send();
+    if (pad_on && !menu_open) cheats_poke();                        /* (docs/10: at every blank, as MiSTer's every frame) */
 }
 /* the effects (sfx.c, docs/08): the slave mixes them; the master starts them from the sound log */
 int sfx_init(void); void sfx_play(int cmd); void sfx_stop_all(void); int sfx_has(int cmd);
@@ -145,6 +147,7 @@ static uint16_t want_mode = MARS_VDP_MODE_256, cur_mode = MARS_VDP_MODE_256;
 #define C_WHITE 255
 #define C_YEL   254
 #define C_GREY  253
+static int primed = 1;                                              /* (the menu's COPY: each cache line primed, or plain) */
 static int smooth;                                                  /* (docs/09, the menu's SMOOTH: each picture 2 blanks) */
 static uint32_t flip_t;
 static void flip(void)                                              /* show the other buffer at the next blank */
@@ -412,7 +415,7 @@ static const struct cheat cheats[] = {
 static const char *const diff_name[4] = { "NORMAL", "EASY", "HARD", "VERY EASY" };
 static int status = M92_STATUS, opt_lives, opt_diff, opt_nocont, opt_demo, cheat_on[N_CHEAT], credits_page;
 static uint16_t dip_sent;
-static void cheats_poke(void)                                       /* (every picture) */
+static void cheats_poke(void)                                       /* (every blank: pri_vbi_handler) */
 {
     if (!fit8) return;
     if (opt_stage && peek(STAGE_ADDR) == STAGE_FIRST) poke(STAGE_ADDR, (uint8_t)(STAGE_FIRST + opt_stage));
@@ -427,14 +430,15 @@ enum { M_RESUME, M_LIVES, M_DIFF, M_CONT, M_DEMO, M_STAGE, M_CHEAT0 };
 #define M_AUTO      (M_CHEAT0 + N_CHEAT)
 #define M_TWO       (M_AUTO + 1)
 #define M_SMOOTH    (M_AUTO + 2)
-#define M_RESTART   (M_AUTO + 3)
-#define M_STATUS    (M_AUTO + 4)
-#define M_CREDITS   (M_AUTO + 5)
-#define M_N         (M_AUTO + 6)
+#define M_COPY      (M_AUTO + 3)
+#define M_RESTART   (M_AUTO + 4)
+#define M_STATUS    (M_AUTO + 5)
+#define M_CREDITS   (M_AUTO + 6)
+#define M_N         (M_AUTO + 7)
 static void menu_text(int row, const char *t, int sel, int grey)
 {
     char b[44], *p = strs(b, sel ? "> " : "  "); strs(p, t);
-    text(40, 30 + row * 9, b, grey ? C_GREY : sel ? C_YEL : C_WHITE);
+    text(40, 26 + row * 9, b, grey ? C_GREY : sel ? C_YEL : C_WHITE);
 }
 static void menu_draw(int sel)
 {
@@ -455,7 +459,7 @@ static void menu_draw(int sel)
 #endif
             text(40, 190, "ANY BUTTON: BACK", C_WHITE);
         } else {
-            text(40, 16, M92_TITLE " - PAUSED", C_YEL);
+            text(40, 12, M92_TITLE " - PAUSED", C_YEL);
             menu_text(M_RESUME, "RESUME", sel == M_RESUME, 0);
             p = strs(b, "LIVES           < "); p = strs(p, lives_name[opt_lives]); strs(p, " >"); menu_text(M_LIVES, b, sel == M_LIVES, 0);
             p = strs(b, "DIFFICULTY      < "); p = strs(p, diff_name[opt_diff]); strs(p, " >"); menu_text(M_DIFF, b, sel == M_DIFF, 0);
@@ -469,19 +473,21 @@ static void menu_draw(int sel)
             menu_text(M_AUTO, autofire ? "AUTOFIRE        < ON >" : "AUTOFIRE        < OFF >", sel == M_AUTO, 0);
             menu_text(M_TWO, two_players ? "2 PLAYERS       < ON >" : "2 PLAYERS       < OFF >", sel == M_TWO, !fit8);
             menu_text(M_SMOOTH, smooth ? "SMOOTH 30       < ON >" : "SMOOTH 30       < OFF >", sel == M_SMOOTH, 0);
+            menu_text(M_COPY, primed ? "COPY            < SAFE >" : "COPY            < FAST >", sel == M_COPY, 0);
             menu_text(M_RESTART, "RESTART", sel == M_RESTART, !fit8);
             menu_text(M_STATUS, status ? "STATUS          < ON >" : "STATUS          < OFF >", sel == M_STATUS, 0);
             menu_text(M_CREDITS, "CREDITS", sel == M_CREDITS, 0);
-            const int y = 30 + M_N * 9 + 4;
+            const int y = 26 + M_N * 9 + 2;
             if (sel == M_LIVES || sel == M_DIFF || sel == M_CONT || sel == M_DEMO) text(40, y, "AT THE GAME'S NEXT START", C_GREY);
             else if (sel == M_STAGE) text(40, y, fit8 ? "A NEW GAME STARTS THERE" : "NEEDS THE FIT 8 CORE", C_GREY);
             else if (sel == M_TWO) text(40, y, "PAD 2 PLAYS PLAYER 2", C_GREY);
             else if (sel == M_RESTART) text(40, y, "A: THE GAME FROM ITS START", C_GREY);
             else if (sel == M_SMOOTH) text(40, y, "AN EVEN 30 PICTURES A SECOND", C_GREY);
+            else if (sel == M_COPY) text(40, y, "FAST: ~10 % QUICKER; WRONG DOTS?", C_GREY);
             else if (!fit8 && sel >= M_CHEAT0 && sel < M_AUTO) text(40, y, "NEEDS THE FIT 8 CORE", C_GREY);
-            text(160 - 20 * 4, 189, "Ported by MicroNut99", C_GREY);   /* (the owner: centred near the foot, after CREDITS) */
-            text(40, 200, "UP/DOWN PICK  LEFT/RIGHT SET", C_WHITE);
-            text(40, 210, "A/START: DO IT   B: BACK", C_WHITE);
+            text(160 - 20 * 4, 191, "Ported by MicroNut99", C_GREY);   /* (the owner: centred near the foot, after CREDITS) */
+            text(40, 202, "UP/DOWN PICK  LEFT/RIGHT SET", C_WHITE);
+            text(40, 212, "A/START: DO IT   B: BACK", C_WHITE);
         }
         flip();
         cram_text();
@@ -530,6 +536,7 @@ static void menu(void)
             if (sel == M_AUTO) autofire ^= 1;
             if (sel == M_TWO && fit8) two_players ^= 1;
             if (sel == M_SMOOTH) smooth ^= 1;
+            if (sel == M_COPY) primed ^= 1;
             if (sel == M_STATUS) status ^= 1;
         }
         if (hit & SEGA_CTRL_B) break;
@@ -543,9 +550,12 @@ static void menu(void)
     while (pad_md & (SEGA_CTRL_START | SEGA_CTRL_A | SEGA_CTRL_B) && (pad_md & SEGA_CTRL_TYPE) != SEGA_CTRL_NONE) { }
     st_hold[0] = 1000; st_seq[0] = 0;                               /* (not again until Start is let go) */
     if (dip_word() != dip_sent) { while (MARS_SYS_COMM0) { } md_rv(0x0800, dip_word()); dip_sent = dip_word(); }
-    if (restart) { (void)M_R(R_RESET); if (last_p) *last_p = 0xFFFF; }
     menu_req = 0;
-    mus_pause();
+    if (restart) {                                                  /* (docs/10: the song stopped, not resumed, and no fade left) */
+        (void)M_R(R_RESET); if (last_p) *last_p = 0xFFFF;
+        mq_r = mq_w; fade_at = 0;
+        if (mdp_on) { while (MARS_SYS_COMM0) { } md_rv(0x0400, 0); if (fade_vol != 255) { fade_vol = 255; md_rv(0x0900, 0x15FF); } }
+    } else mus_pause();
     if (fit8) (void)M_R(R_RUN);
     menu_open = 0;
 }
@@ -574,10 +584,9 @@ int main(void)
     (void)M_R(R_START);
     pad_on = 1;
 
-    int primed = 1, mode_was = 0, x_was = 0;
     uint16_t last = M_R(R_FRONT_FRAME);
     last_p = &last;
-    uint32_t t_sec = gTicks, shown = 0, shown_s = 0, frames_s0 = M_R(R_FRAMES), fps_core = 0, mode_at = 0;
+    uint32_t t_sec = gTicks, shown = 0, shown_s = 0, frames_s0 = M_R(R_FRAMES), fps_core = 0;
     uint32_t copy_now = 0, copy_show = 0, copy_max = 0, copy_max_s = 0, late = 0, late_at = 0, late_show = 0;
     uint32_t cut = 0, fixed = 0, words = 0, packed_n = 0;
     while (1) {
@@ -609,20 +618,10 @@ int main(void)
         if (primed) { m92_copy_blkp((const void *)(WIN_C + P_PAL), pal, 32); m92_copy_blkp((const void *)(WIN_C + P_IMG), FB, n16); }
         else { m92_copy_blk((const void *)(WIN_C + P_PAL), pal, 32); m92_copy_blk((const void *)(WIN_C + P_IMG), FB, n16); }
         copy_now = WDT_N;
-        cheats_poke();
         if (copy_now > copy_max_s) copy_max_s = copy_now;
         words = n;
         shown++;
         want_mode = packed ? MARS_VDP_MODE_256 : MARS_VDP_MODE_RLE;
-        {   /* Mode held a second: STATUS off or on; Mode + X: the copy primed or not */
-            const uint16_t pm = pad_md;
-            const int there = (pm & SEGA_CTRL_TYPE) == SEGA_CTRL_SIX && pm != 0xFFFF;
-            const int mode = there && (pm & SEGA_CTRL_MODE), x = there && (pm & SEGA_CTRL_X);
-            if (mode && !mode_was) mode_at = gTicks;
-            if (mode && mode_at && gTicks - mode_at >= 60 && !x) { status ^= 1; mode_at = 0; }
-            if (mode && x && !x_was) { primed ^= 1; mode_at = 0; }
-            mode_was = mode; x_was = x;
-        }
         if (gTicks - t_sec >= 60) {
             const uint16_t fr_now = M_R(R_FRAMES);
             fps_core = (uint16_t)(fr_now - frames_s0); frames_s0 = fr_now;

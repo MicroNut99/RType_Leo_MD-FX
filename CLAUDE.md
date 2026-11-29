@@ -17,3 +17,14 @@ the picture as runs, the 32X program); this repository's README and `docs/` in n
 6. **Quartus runs on the owner's PC** (`S:\KoboPort\sega-toolchain-12.1\sega\altera_lite`), from `.bat` files; give him
    exact paths. Work in the project's folder there.
 7. Every round gets notes (`docs/`) and a row in the README.
+
+## Pick up here (28 Nov 2026, after docs/10)
+
+- **The names (the owner): R-Type Leo 32X MD+FX and Gunforce2 32X MD+FX** (the repositories keep theirs). Both are
+  **carts with MD+** - no Sega CD, no disc, no boot stack in the build (the BootCamp is background reading).
+- One core for both (`fpga/`, **fit 9**: window version 0x0102), one 32X program (`m92x/`, `M92_GAME=1|2`, all of it in
+  SDRAM), one file tool (`tools/m92_cart.sh`), the effects (`tools/sfx/`). Current kits: `sd_v04` in each game's folder.
+- **Nothing has run on the console yet.** ares is a replay of the core's RTL (`tools/ares_m92.patch`, a local branch
+  of ares_android - not pushed): it proves the 32X program, never the game.
+- The bench: `fpga/sim/build.sh` (`CART2=1`), `tb_cart` (`TB_CONSOLE`, `TB_PLAY`, `TB_FX`, `TB_TOP`, `TB_DUMP`, `TB_STEAL`).
+- Open: docs/10's "for the console to judge" and "improvements to weigh".

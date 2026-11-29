@@ -44,7 +44,10 @@ $(TARGET).32x: $(TARGET).elf
 $(TARGET).elf: src-md/m68k.bin $(OBJS) mars_ram.ld
 	$(SHCC) $(LDFLAGS) $(OBJS) $(LIBS) -o $@
 
-src-md/m68k.bin: src-md/crt0.s src-md/main.c
+# (always made again: the board byte and the picture's first line are the game's)
+.PHONY: src-md/m68k.bin
+src-md/m68k.bin:
+	rm -f src-md/crt0.o src-md/m68k.bin
 	$(MAKE) -C src-md ROOTDIR=$(ROOTDIR) MDASFLAGS="--defsym M92_BOARD=$(M92_BOARD) --defsym M92_TOP=$(M92_TOP)"
 
 $(BUILD)/crt0.o: src/crt0.s src-md/m68k.bin | $(BUILD)

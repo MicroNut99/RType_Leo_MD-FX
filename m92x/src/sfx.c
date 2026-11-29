@@ -31,14 +31,16 @@ static uint32_t fx_addr(uint32_t o)
 }
 #define FX_FILE     0x02080000u
 
-typedef struct { const int8_t *data; uint32_t len, gen, step, loop; } Voice;   /* len, pos, loop: 16.16; loop 0: once */
+#define FP 12
+typedef struct { const int8_t *data; uint32_t len, gen, step, loop; } Voice;   /* len, pos, loop: 20.12 (the audit, docs/10:
+   16.16 wrapped past 5.9 s - Gun Force II's 0x70 / 0x71 are 18-20 s); loop past len: once */
 static Voice voice[VOICES];                                                 /* (the master writes them past the cache) */
 static uint8_t voice_cmd[VOICES]; static uint32_t voice_age[VOICES], age;
 static const int8_t *fx_ptr[256]; static uint32_t fx_len[256], fx_loop[256];   /* fx_loop: the loop's start + 1 (0: none) */
 static uint32_t v_pos[VOICES], v_gen[VOICES];                               /* (the slave's) */
 static uint32_t eng_buf[2][ENG_N]; static int32_t mix_s[ENG_N]; static int eng_cur;
 static int8_t pre[PRE_MAX] __attribute__((aligned(16)));
-static uint32_t fx_step = 0x8000;
+static uint32_t fx_step = 0x800;
 static volatile uint32_t sfx_go;
 /* the master asks (sfx_hold): the slave stops with its interrupts off and says so (sfx_held) while the 68000 holds RV = 1
    for MD+ (an SH2's cart read is garbage then) - the DMA goes on from the SDRAM buffer meanwhile */
@@ -62,7 +64,7 @@ int sfx_init(void)
     const volatile uint8_t *f = (const volatile uint8_t *)(FX_FILE | 0x20000000u);
     if (f[0] != 'M' || f[1] != '9' || f[2] != 'F' || f[3] != 'X') return 0;
     const int n = f[4] << 8 | f[5], rate = f[6] << 8 | f[7];
-    fx_step = (uint32_t)(((uint64_t)rate << 16) / 22041u);
+    fx_step = (uint32_t)(((uint32_t)rate << FP) / 22041u);
     uint32_t used = 0;
     for (int i = 0; i < n && i < 256; i++) {
         const volatile uint8_t *e = f + 8 + 12 * i;
@@ -101,7 +103,7 @@ void sfx_play(int cmd)                                                      /* (
     }
     volatile Voice *p = UNC(&voice[v]);
     p->data = 0;                                                            /* (the slave leaves it while it changes) */
-    p->len = fx_len[cmd] << 16; p->step = fx_step; p->loop = fx_loop[cmd] ? (fx_loop[cmd] - 1) << 16 : 0xFFFFFFFFu;
+    p->len = fx_len[cmd] << FP; p->step = fx_step; p->loop = fx_loop[cmd] ? (fx_loop[cmd] - 1) << FP : 0xFFFFFFFFu;
     p->gen = p->gen + 1;
     p->data = fx_ptr[cmd];
     voice_cmd[v] = (uint8_t)cmd; voice_age[v] = ++age; sfx_started++;
@@ -127,7 +129,7 @@ static void mix(uint32_t *out, int n)
         int i = 0;
         for (; i < n; i++, pos += step) {
             if (pos >= len) { if (loop >= len) break; pos = loop + (pos - len); }   /* (a loop: round again) */
-            mix_s[i] += d[pos >> 16];
+            mix_s[i] += d[pos >> FP];
         }
         v_pos[k] = pos;
         if (pos >= len && loop >= len && v->gen == gen) v->data = 0;        /* (done: free) */
