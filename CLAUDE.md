@@ -24,9 +24,9 @@ the picture as runs, the 32X program); this repository's README and `docs/` in n
 
 - **The names (the owner): R-Type Leo 32X MD+FX and Gunforce2 32X MD+FX** (the repositories keep theirs). Both are
   **carts with MD+** - no Sega CD, no disc, no boot stack in the build (the BootCamp is background reading).
-- One core for both (`fpga/`, **fit 10** to build: window version 0x0103; fit 9 0x0102 built), one 32X program (`m92x/`, `M92_GAME=1|2`, all of it in
+- One core for both (`fpga/`, **fit 10b** built: window version 0x0103), one 32X program (`m92x/`, `M92_GAME=1|2`, all of it in
   SDRAM), one file tool (`tools/m92_cart.sh`), the effects (`tools/sfx/`). Current kits: `sd_v06` in each game's folder (the save, SCREEN DIAGS; docs/11-12).
 - **Nothing has run on the console yet.** ares is a replay of the core's RTL (`tools/ares_m92.patch`; the branch `m92`
   of ares_android, pushed): it proves the 32X program, never the game.
 - The bench: `fpga/sim/build.sh` (`CART2=1`), `tb_cart` (`TB_CONSOLE`, `TB_PLAY`, `TB_FX`, `TB_TOP`, `TB_DUMP`, `TB_STEAL`).
-- Open: docs/10's "for the console to judge", docs/11's open items (fit 10 to build, the songs' loops).
+- Open: docs/10's "for the console to judge", docs/11's open item (the songs' loops: the MegaSD manual).

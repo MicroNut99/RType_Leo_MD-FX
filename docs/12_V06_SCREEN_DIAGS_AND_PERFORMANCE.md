@@ -33,6 +33,13 @@ play, the registers read through the window every 300 frames as the 32X does): f
 counts at the read at frame 450; 997 pictures read back, 0 wrong; 0 lines short. The fit 10 kit
 (`S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX\fpga\fit10\build_m92_fit10.bat`) has the cache (docs/11) and these.
 
+**Fit 10 on the owner's Quartus (28 Nov 23:03): failed, 22,746 logic elements (148 %)** - the cache's tag RAM (256 x
+15) became 3,840 flip-flops and their multiplexers (GA22: 4,127 registers, was 361); its data RAM had become block RAM.
+**Fit 10b**: tag and data in one RAM, 256 x 79, `ramstyle = "M9K"`, its write and its read in blocks of their own
+(the bench: the same counts and registers as fit 10's, 997 pictures 0 wrong). **Built 23:07: 15,026 logic elements
+(98 %), 424,192 memory bits, timing met (setup +3.981 ns at 40 MHz, hold +0.346 ns), rbf md5 `36ab15c1...`** - in both
+`sd_v06` kits as `mega-pro.rbf`. (`fit10n`, without the cache, made for a failure: not needed.)
+
 ## 3. Performance: what was done, and what was weighed
 
 Done:
@@ -61,5 +68,4 @@ Weighed, not done:
 ## The kits (`sd_v06`)
 
 `R-Type_Leo_32X_MD+FX_V06.32X` (md5 `711b6509...`), `Gunforce2_32X_MD+FX_V06.32X` (`68d249e0...`), `README_V06.txt` (every
-letter of both lines), the `.cue` and tracks, fit 9's `mega-pro.rbf` until fit 10 is built (on fit 9 the FULL line shows
-`FIT9` without G H Q). A new name: a new save (V05's options start again at their defaults).
+letter of both lines), the `.cue` and tracks, fit 10b's `mega-pro.rbf` (`36ab15c1...`; on fit 9 the FULL line shows `FIT9` without G H Q). A new name: a new save (V05's options start again at their defaults).
