@@ -86,11 +86,14 @@ the VDP's packed mode (STATUS `B` instead of `W`). The same bench after the chan
 68000 or an SH2 reads the cart's ROM - the 68000's interrupts read their jump table there). Fit 7 = fit 6 + that + the
 packed mode. Its `m92_fit7_mega-pro.rbf`, renamed `mega-pro.rbf`, goes beside the `.32X`.
 
+**Built 28 Nov 19:19 (the owner's Quartus 25.1): 15,007 logic elements (97 %), 45 of 56 M9K; timing met - the core's
+40 MHz +3.959 ns, krikzz's 50 MHz +9.508 ns, hold +0.350 ns at worst.** `mega-pro.rbf` md5 `fde4e30b...`, in both kits.
+
 ## The kits (`S:\...\RType_Leo_MD-FX\sd_v01\`, `S:\...\GunForce2\sd_v01\`)
 
 `RTYPELEO_FX_V01.32X` (md5 `4ee7b649...`) / `GUNFORCE2_FX_V01.32X` (`9f478289...`), the `.cue` of docs/02 under the
-ROM's name with its tracks, `README_V01.txt` (the pad, the status line, what to send back). The core: fit 7's `.rbf`
-once built.
+ROM's name with its tracks, `README_V01.txt` (the pad, the status line, what to send back), fit 7's `mega-pro.rbf`.
+Ready for the console.
 
 ## Not known (the console's)
 
