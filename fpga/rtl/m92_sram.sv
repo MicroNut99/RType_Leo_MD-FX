@@ -27,7 +27,7 @@ module m92_sram #(
     input [12:0] buf_addr, input buf_we, input [15:0] buf_din, output reg [15:0] buf_q,
     input buf_live,                      // GA21 copying, or the CPU at the buffer: otherwise nobody reads buf_q
 
-    input [17:0] w_addr, input [15:0] w_data, input w_req, output reg w_ack,
+    input [17:0] w_addr, input [15:0] w_data, input w_req, output w_ack,    // w_ack: taken this clock
     input [17:0] c_addr, input c_req, output reg [15:0] c_data, output reg c_ack,
 
     output reg [17:0] sram_a,
@@ -111,12 +111,15 @@ wire [1:0]  k_be = c_old[pick] ? p_be[pick] : n_be[pick];
 wire        k_rr = c_old[pick] ? p_reread[pick] : (pick == 2'd0 && (|cpu_we) && !(&cpu_we));
 wire [7:0]  k_age = c_old[pick] ? p_age[pick] : 8'd0;
 
+// the writer's word goes in a clock the core and the console leave free
+assign w_ack = !reset && w_req && !pick_ok && !(c_req && !c_busy);
+
 integer i;
 always_ff @(posedge clk) begin
     if (reset) begin
         for (i = 0; i < 3; i = i + 1) begin p_pend[i] <= 1'b0; p_reread[i] <= 1'b0; st_req[i] <= 0; st_wait[i] <= 0; st_wmax[i] <= 0; end
         st_lost <= 0;
-        f_valid <= 1'b0; sram_we_n <= 1'b1; sram_dq_oe <= 1'b0; w_ack <= 1'b0; c_ack <= 1'b0; f_con <= 1'b0; c_busy <= 1'b0;
+        f_valid <= 1'b0; sram_we_n <= 1'b1; sram_dq_oe <= 1'b0; c_ack <= 1'b0; f_con <= 1'b0; c_busy <= 1'b0;
         l_cpu_a <= 15'h7fff; l_vram_a <= 15'h7fff; l_buf_a <= 13'h1fff; w_buf_a <= 13'h1fff; w_cpu_a <= 15'h7fff;
     end else begin
         // the read that ran last clock: its data is on the pins now
@@ -155,13 +158,13 @@ always_ff @(posedge clk) begin
         f_valid <= pick_ok;
         f_port <= pick;
         sram_we_n <= 1'b1; sram_dq_oe <= 1'b0;
-        w_ack <= 1'b0; c_ack <= 1'b0; f_con <= 1'b0;
+        c_ack <= 1'b0; f_con <= 1'b0;
         if (f_con) begin c_data <= sram_dq_i; c_ack <= 1'b1; end
         if (!pick_ok) begin
             // a free clock: the console's read, else the writer's word
             if (c_req && !c_busy) begin sram_a <= c_addr; sram_be_n <= 2'b00; f_con <= 1'b1; c_busy <= 1'b1; end
-            else if (w_req && !w_ack) begin
-                sram_a <= w_addr; sram_we_n <= 1'b0; sram_dq_oe <= 1'b1; sram_dq_o <= w_data; sram_be_n <= 2'b00; w_ack <= 1'b1;
+            else if (w_req) begin
+                sram_a <= w_addr; sram_we_n <= 1'b0; sram_dq_oe <= 1'b1; sram_dq_o <= w_data; sram_be_n <= 2'b00;
             end
         end
         if (!c_req) c_busy <= 1'b0;

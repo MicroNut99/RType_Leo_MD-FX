@@ -17,6 +17,7 @@
 // the data out so; krikzz's PSRAM reads put the file's even byte in bits 15-8, so the tool swaps each pair of bytes.
 module m92_psram #(
     parameter [3:0] PS_LAT = 4'd7,
+    parameter [15:0] CPU_WAIT = 16'd48,
     parameter [22:0] CHIP0_BASE = 23'h100000,     // chip 0: after the 68000's and the 32X's program (banks 0-1)
     parameter [22:0] CHIP1_BASE = 23'h000000      // chip 1: from bank 16
 ) (
@@ -63,7 +64,9 @@ reg [1:0]  c_ch [2];
 reg        c_k [2];                       // 0 the request's first word in this chip, 1 its second
 reg [3:0]  c_cnt [2];
 
-// the next job of chip c: the first channel (bg, sprite, cpu) with a word left in it that is not being read
+// the next job of chip c: the first channel (bg, sprite, cpu) with a word left in it that is not being read - but the
+// CPU first once its request has waited CPU_WAIT clocks (in sprite-heavy lines the tiles and sprites would keep it
+// out for a whole line: the bench saw 2,495 clocks)
 function [2:0] next_job(input int c);       // {valid, channel}
     begin
         next_job = 3'b000;
@@ -71,6 +74,7 @@ function [2:0] next_job(input int c);       // {valid, channel}
             if (r_v[k] && (c == 0 ? r_done0[k] : r_done1[k]) + ((c_busy[c] && c_ch[c] == k) ? 2'd1 : 2'd0) < r_need[k])
                 next_job = {1'b1, k[1:0]};
         end
+        if (r_v[2] && r_t[2] >= CPU_WAIT && (c == 0 ? r_done0[2] : r_done1[2]) < r_need[2]) next_job = 3'b110;
     end
 endfunction
 

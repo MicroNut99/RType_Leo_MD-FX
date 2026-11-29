@@ -120,9 +120,12 @@ wire rd_pic = pic_zone && bus_oe;
 reg f_on; reg f_l; reg [2:0] f_k; reg [3:0] f_n;   // the fill: which line, the word, the words left
 reg skip_ack;                                       // an answer for a fill given up on is still to come
 reg [1:0] prd;
+reg [1:0] lock_d;
 always_ff @(posedge clk) begin
     prd <= {prd[0], rd_pic};
-    if (reset) begin lv[0] <= 0; lv[1] <= 0; ltag[0] <= 15'h7FFF; ltag[1] <= 15'h7FFF; f_on <= 0; c_req <= 0; lcur <= 0; skip_ack <= 0; end
+    lock_d <= lock;
+    // (another picture locked: what the lines hold is the old one's)
+    if (reset || lock != lock_d) begin lv[0] <= 0; lv[1] <= 0; ltag[0] <= 15'h7FFF; ltag[1] <= 15'h7FFF; f_on <= 0; c_req <= 0; lcur <= 0; skip_ack <= 0; end
     else begin
         if (c_ack) c_req <= 1'b0;
         if (rd_pic && prd[0] && !hit0 && !hit1) begin

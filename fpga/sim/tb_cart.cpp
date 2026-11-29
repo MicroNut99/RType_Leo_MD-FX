@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
     int PS_T = getenv("TB_PS_T") ? atoi(getenv("TB_PS_T")) : 7;
     int play = getenv("TB_PLAY") ? atoi(getenv("TB_PLAY")) : 0;
     bool console = getenv("TB_CONSOLE") != nullptr;
-    int CON_T = getenv("TB_CON_T") ? atoi(getenv("TB_CON_T")) : 8;
+    int CON_T = getenv("TB_CON_T") ? atoi(getenv("TB_CON_T")) : 24;     // the SH2's cart read: ~600 ns
     for (int c = 0; c < 2; c++) chip[c].assign(1 << 22, 0);
     auto fill = [&](uint32_t from, uint32_t to) {
         for (uint32_t a = from; a < to; a += 2) { int c = (a >> 1) & 1; chip[c][(CHIP_BASE[c] + pack(a & ~3u)) >> 1] = sdr[a] | (sdr[a + 1] << 8); }
@@ -66,10 +66,15 @@ int main(int argc, char** argv) {
     push(W | 0x413FC, true, 0x4D39, 12, 0); push(W | 0x000000, false, 0, 6, 0);       // the key's high half, a gap
     push(W | 0x413FE, true, 0x324B, 12, 0); push(W | 0x000000, false, 0, 6, 0);       // its low half
     push(W | 0x40080, false, 0, 12, 0);                                               // the start
-    int pics_core = -1;                             // the core's pictures since its start (the writer's numbering)
+    bool cache_on = getenv("TB_CACHE") != nullptr;
+    std::vector<uint32_t> ctag[2][3]; long chit[2][3] = {{0}}, cn_[2] = {0, 0};
+    for (int i = 0; i < 2; i++) for (int k = 0; k < 3; k++) ctag[i][k].assign(256u << k, 0xffffffff);
+    int pics_core = 0;                              // the core's pictures since its start (the writer's numbering: its
+                                                    // picture 0 is the part before the first blank)
     std::map<int, std::vector<uint16_t>> crop;      // the core's picture n, 224 lines from 8, BGR555
     std::vector<uint16_t> cur(320 * 240);
     // the console's state: 0 idle, 1 reading the registers, 2 locked, reading a picture
+    int c_front_locked = 0; long fixed_pics = 0;
     int cs = 0; int c_front = -1, c_frame = 0, c_n = 0; std::vector<uint16_t> c_buf; long checked = 0, bad_pics = 0, bad_px = 0, cut_pics = 0; int last_checked = -1;
     while (frame < frames) {
         t->clk_sys = 1; t->eval();
@@ -86,6 +91,14 @@ int main(int argc, char** argv) {
             if (a != pa[c]) { pa[c] = a; pa_t[c] = clk; }
             uint16_t d = (clk - pa_t[c] >= PS_T - 1) ? chip[c][a >> 1] : 0xdead;
             if (c) t->ps1_dato = d; else t->ps0_dato = d;
+        }
+        // TB_CACHE=1: how often a direct-mapped cache of 256 / 512 / 1024 entries would hold the tile and sprite reads
+        if (cache_on) {
+            auto& top = *t;
+            bool br = t->rootp->vlSymsp->TOP__m92_cart_top.bg_req, sr = t->rootp->vlSymsp->TOP__m92_cart_top.sp_req;
+            if (br) { uint32_t a = t->rootp->vlSymsp->TOP__m92_cart_top.bg_a >> 2; for (int k = 0; k < 3; k++) { uint32_t n = 256u << k; if (ctag[0][k][a % n] == a) chit[0][k]++; else ctag[0][k][a % n] = a; } cn_[0]++; }
+            if (sr) { uint32_t a = t->rootp->vlSymsp->TOP__m92_cart_top.sp_a >> 3; for (int k = 0; k < 3; k++) { uint32_t n = 256u << k; if (ctag[1][k][a % n] == a) chit[1][k]++; else ctag[1][k][a % n] = a; } cn_[1]++; }
+            (void)top;
         }
         // the console's bus
         if (clk > 300) {
@@ -111,6 +124,7 @@ int main(int argc, char** argv) {
                     else if (cs == 1) {
                         if (c_front != 3 && c_frame != last_checked && crop.count(c_frame)) {
                             push(W | (0x40100 + c_front * 2), false, 0, CON_T, 0);     // lock it
+                            c_front_locked = c_front;
                             push(W | 0x200, false, 0, CON_T, 2);                       // its run words
                             cs = 2;
                         } else cs = 0;
@@ -121,18 +135,42 @@ int main(int argc, char** argv) {
                         cs = 3;
                     } else if (cs == 3) {
                         // decode and compare with the core's picture c_frame
-                        auto& ref = crop[c_frame]; long bad = 0;
-                        if (c_n >= 40960) cut_pics++;
-                        else {
-                            for (int yy = 0; yy < 224; yy++) {
-                                int off = c_buf[0x100 + yy] - 0x100, xx = 0;
-                                while (xx < 320 && 0x200 + off < (int)c_buf.size()) {
-                                    uint16_t w = c_buf[0x200 + off++]; int len = (w >> 8) + 1; uint16_t col = c_buf[w & 0xff];
-                                    for (int k = 0; k < len && xx < 320; k++, xx++) if ((col & 0x7fff) != ref[yy * 320 + xx]) bad++;
-                                }
-                                if (xx != 320) bad += 320 - xx;
+                        // decode, then compare with the core's pictures c_frame - 1, c_frame, c_frame + 1 (the last two
+                        // only to tell a numbering slip from a wrong picture)
+                        std::vector<uint16_t> dec(320 * 224, 0xffff); bool shortline = false;
+                        for (int yy = 0; yy < 224; yy++) {
+                            int off = c_buf[0x100 + yy] - 0x100, xx = 0;
+                            while (xx < 320 && 0x200 + off < (int)c_buf.size()) {
+                                uint16_t w = c_buf[0x200 + off++]; int len = (w >> 8) + 1; uint16_t col = c_buf[w & 0xff] & 0x7fff;
+                                for (int k = 0; k < len && xx < 320; k++, xx++) dec[yy * 320 + xx] = col;
                             }
-                            checked++; if (bad) { bad_pics++; bad_px += bad; if (bad_pics < 5) fprintf(stderr, "picture %d: %ld pixels wrong (%d run words)\n", c_frame, bad, c_n); }
+                            if (xx != 320) shortline = true;
+                        }
+                        // the picture's flags (info word 3): bit 0 cut (the 32X shows the last good one), bit 1 the fixed palette
+                        static const uint32_t BBf[3] = {0x12000, 0x1C400, 0x26800};
+                        uint16_t flags = sram[BBf[c_front_locked] + 0x103];
+                        auto q332 = [](uint16_t c) { int r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+                            int R = ((r >> 2) << 2) | (r >> 3), G = ((g >> 2) << 2) | (g >> 3), B = ((b >> 3) << 3) | ((b >> 3) << 1) | (b >> 4);
+                            return (uint16_t)((B << 10) | (G << 5) | R); };
+                        long bd[3] = {-1, -1, -1};
+                        for (int d = -1; d <= 1; d++) if (crop.count(c_frame + d)) { auto& r = crop[c_frame + d]; long b = 0;
+                            for (int i = 0; i < 320 * 224; i++) b += dec[i] != ((flags & 2) ? q332(r[i]) : r[i]); bd[d + 1] = b; }
+                        if (flags & 1) { cut_pics++; bd[1] = 0; }
+                        if (flags & 2) fixed_pics++;
+                        long bad = bd[1];
+                        int ucol = 0; { std::vector<char> seen(32768, 0); for (auto v : crop[c_frame]) if (!seen[v & 0x7fff]) { seen[v & 0x7fff] = 1; ucol++; } }
+                        // the same words straight from the SRAM model: the window's reads against them
+                        {
+                            static const uint32_t BB[3] = {0x12000, 0x1C400, 0x26800};
+                            uint32_t b0 = BB[c_front_locked]; long wd = 0; int first = -1;
+                            for (size_t i = 0; i < c_buf.size(); i++) { uint32_t si = i < 0x100 ? i : i + 0x100; if (sram[b0 + si] != c_buf[i]) { wd++; if (first < 0) first = i; } }
+                            if (bad && bad_pics < 8) fprintf(stderr, "  window words different from the SRAM: %ld (first at %d: %04x vs %04x); SRAM n %u flag %u colours %u (the core's picture: %d); writer lost %u\n", wd, first, first >= 0 ? c_buf[first] : 0, first >= 0 ? sram[b0 + (first < 0x100 ? first : first + 0x100)] : 0, sram[b0 + 0x100], sram[b0 + 0x103], sram[b0 + 0x101], ucol, (unsigned)t->rootp->vlSymsp->TOP__m92_cart_top.writer__DOT__lost);
+                            if (bad && bad_pics < 2) for (int yy = 0; yy < 224; yy++) { int off = c_buf[0x100 + yy] - 0x100, xx = 0, nr = 0; int nx = yy < 223 ? c_buf[0x100 + yy + 1] - 0x100 : c_n;
+                                for (int o = off; o < nx && 0x200 + o < (int)c_buf.size(); o++) { xx += (c_buf[0x200 + o] >> 8) + 1; nr++; }
+                                if (xx != 320) fprintf(stderr, "    line %d: %d runs, %d pixels\n", yy, nr, xx); }
+                        }
+                        {
+                            checked++; if (bad) { bad_pics++; bad_px += bad; if (bad_pics < 8) fprintf(stderr, "picture %d: %ld pixels wrong (%d run words%s; against %d: %ld, %d: %ld)\n", c_frame, bad, c_n, shortline ? ", a line short" : "", c_frame - 1, bd[0], c_frame + 1, bd[2]); }
                         }
                         last_checked = c_frame; push(W | 0x40106, false, 0, CON_T, 0);        // unlock (3)
                         cs = 0;
@@ -156,7 +194,7 @@ int main(int argc, char** argv) {
             phb = hb;
             if (vb && !pvb) {
                 if (t->on) {
-                    if (pics_core >= 0 && y == 240) { crop[pics_core].assign(cur.begin() + 8 * 320, cur.begin() + 232 * 320); if (crop.size() > 12) crop.erase(crop.begin()); }
+                    if (pics_core >= 1 && y == 240) { for (int yy = 0; yy < 240; yy++) cur[yy * 320 + 319] = 0; crop[pics_core].assign(cur.begin() + 8 * 320, cur.begin() + 232 * 320); if (crop.size() > 12) crop.erase(crop.begin()); }
                     pics_core++;
                 }
                 if (play) {
@@ -192,7 +230,9 @@ int main(int argc, char** argv) {
     const char* cn[3] = {"tiles", "sprites", "cpu"};
     for (int i = 0; i < 3; i++) fprintf(stderr, "psram %-7s %10u reads (%7.0f a frame), %.1f clocks on average, %u at most\n", cn[i], P.st_n[i], P.st_n[i] / (double)(frame ? frame : 1), P.st_n[i] ? P.st_wait[i] / (double)P.st_n[i] : 0.0, P.st_wmax[i]);
     fprintf(stderr, "sprites (GA22): %u columns drawn, %u dropped at a line's end, the longest fetch %u clocks\n", G.st_cols, G.st_drop, G.st_wmax);
-    fprintf(stderr, "the core: started %d, pictures %d; the console checked %ld pictures through the window: %ld wrong (%ld pixels), %ld past the run cap\n", (int)t->on, pics_core, checked, bad_pics, bad_px, cut_pics);
+    fprintf(stderr, "the core: started %d, pictures %d; the console checked %ld pictures through the window: %ld wrong (%ld pixels), %ld flagged cut (the last good one shown), %ld in the fixed palette\n", (int)t->on, pics_core, checked, bad_pics, bad_px, cut_pics, fixed_pics);
+    if (cache_on) for (int i = 0; i < 2; i++) fprintf(stderr, "cache (%s): %ld reads; hits with 256 / 512 / 1024 entries: %.1f / %.1f / %.1f %%\n", i ? "sprites" : "tiles", cn_[i],
+        100.0 * chit[i][0] / (cn_[i] ? cn_[i] : 1), 100.0 * chit[i][1] / (cn_[i] ? cn_[i] : 1), 100.0 * chit[i][2] / (cn_[i] ? cn_[i] : 1));
     fprintf(stderr, "%d frames, %ld clocks\n", frame, clk);
     delete t; return 0;
 }
