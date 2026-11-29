@@ -158,7 +158,7 @@ static int primed = 1;                                              /* (the menu
 static int smooth;                                                  /* (docs/09, the menu's SMOOTH: 0 off, 1 each picture 2 blanks,
                                                                        2 AUTO - docs/12: 2 blanks only while the copies are too long for 1) */
 static int smooth_auto;                                             /* (AUTO's choice for this second) */
-static uint32_t flip_t, held[3];                                    /* (docs/12) pictures held 1, 2, 3+ blanks this second */
+static uint32_t flip_t, held[3], zlate;                                    /* (docs/12) pictures held 1, 2, 3+ blanks this second */
 static void flip(void)                                              /* show the other buffer at the next blank */
 {
     /* SMOOTH: a copy of about a frame shows some pictures one blank and some two - the motion jerks; held to two blanks
@@ -425,6 +425,17 @@ static const char *const stage_name[N_STAGE] = { "MISSION 1", "MISSION 2", "MISS
 static const char *const stage_name[N_STAGE] = { "AREA 1", "AREA 2", "AREA 3", "AREA 4", "AREA 5", "FINAL AREA" };
 #endif
 static int opt_stage;
+/* (docs/16) A / START on STAGE: the core reset and, once the game takes a coin, a coin and start sent for player 1 - the
+   new game starts in the chosen stage at once, not at the next game the player starts. The core's frames from the reset
+   to the first coin that counts, measured in MAME (tools/m0/lsel.lua): R-Type Leo 450 (400 lost), Gun Force II 750 (600
+   lost); 150 more for safety. */
+#if M92_GAME == 2
+#define AUTO_START_FR 900
+#else
+#define AUTO_START_FR 600
+#endif
+static int auto_go;
+static uint16_t auto_f0;
 struct pk { uint32_t a; uint8_t v; };
 struct cheat { const char *name; struct pk p1[3], p2[3]; };       /* (MiSTer's .mra cheats: a byte each, every picture) */
 #if M92_GAME == 2
@@ -591,7 +602,7 @@ static void menu_draw(int sel)
 #endif
             text(40, 190, "ANY BUTTON: BACK", C_WHITE);
         } else {
-            text(40, 12, M92_TITLE " - PAUSED", C_YEL);
+            text(40, 12, M92_TITLE " " M92_VER " - PAUSED", C_YEL);   /* (docs/16: the version in every video of the menu) */
             menu_text(M_RESUME, "RESUME", sel == M_RESUME, 0);
             p = strs(b, "LIVES           < "); p = strs(p, lives_name[opt_lives]); strs(p, " >"); menu_text(M_LIVES, b, sel == M_LIVES, 0);
             p = strs(b, "DIFFICULTY      < "); p = strs(p, diff_name[opt_diff]); strs(p, " >"); menu_text(M_DIFF, b, sel == M_DIFF, 0);
@@ -611,7 +622,7 @@ static void menu_draw(int sel)
             menu_text(M_CREDITS, "CREDITS", sel == M_CREDITS, 0);
             const int y = 26 + M_N * 9 + 2;
             if (sel == M_LIVES || sel == M_DIFF || sel == M_CONT || sel == M_DEMO) text(40, y, "AT THE GAME'S NEXT START", C_GREY);
-            else if (sel == M_STAGE) text(40, y, fit8 ? "A NEW GAME STARTS THERE" : "NEEDS THE FIT 8 CORE", C_GREY);
+            else if (sel == M_STAGE) text(40, y, fit8 ? "A: A NEW GAME THERE NOW" : "NEEDS THE FIT 8 CORE", C_GREY);
             else if (sel == M_TWO) text(40, y, "PAD 2 PLAYS PLAYER 2", C_GREY);
             else if (sel == M_RESTART) text(40, y, "A: THE GAME FROM ITS START", C_GREY);
             else if (sel == M_SMOOTH) text(40, y, smooth == 2 ? "EVEN 30 ONLY WHEN 60 CANNOT BE" : "AN EVEN 30 PICTURES A SECOND", C_GREY);
@@ -673,7 +684,7 @@ static void menu(void)
             if (sel == M_DIFF) opt_diff = (opt_diff + (d ? d : 1) + 4) & 3;
             if (sel == M_CONT) opt_nocont ^= 1;
             if (sel == M_DEMO) opt_demo ^= 1;
-            if (sel == M_STAGE && fit8) opt_stage = (opt_stage + (d ? d : 1) + N_STAGE) % N_STAGE;
+            if (sel == M_STAGE && fit8 && d) opt_stage = (opt_stage + d + N_STAGE) % N_STAGE;
             if (sel >= M_CHEAT0 && sel < M_AUTO && fit8) cheat_on[sel - M_CHEAT0] ^= 1;
             if (sel == M_AUTO) autofire ^= 1;
             if (sel == M_TWO && fit8) two_players ^= 1;
@@ -685,6 +696,7 @@ static void menu(void)
         if (act) {
             if (sel == M_RESUME) break;
             if (sel == M_RESTART && fit8) { restart = 1; break; }
+            if (sel == M_STAGE && fit8) { restart = 2; break; }    /* (docs/16) a new game in that stage now */
             if (sel == M_CREDITS) credits_page = 1;
         }
         menu_draw(sel);
@@ -704,6 +716,8 @@ static void menu(void)
     } else mus_pause();
     if (loop_at) loop_at = (loop_at + (gTicks - menu_t0)) | 1;
     if (fit8) (void)M_R(R_RUN);
+    auto_go = 0;
+    if (restart == 2) { auto_f0 = M_R(R_FRAMES); auto_go = 1; }
     menu_open = 0; crumb(0x1004);
 }
 
@@ -759,6 +773,7 @@ int main(void)
         uint32_t t_wait = gTicks, t_page = 0;
         for (;;) {
             if (menu_req) { menu(); t_wait = gTicks; t_page = 0; frames_s0 = M_R(R_FRAMES); t_sec = gTicks; shown = 0; late_at = late; copy_max_s = 0; }
+            if (auto_go && (uint16_t)(M_R(R_FRAMES) - auto_f0) >= AUTO_START_FR) { auto_go = 0; st_seq[0] = 1; }   /* (docs/16) */
             crumb(0x3000); mus_step();
             crumb(0x3001); hs_step();
             crumb(0x3002);
@@ -810,6 +825,7 @@ int main(void)
             p = strs(b, "P"); p = decs(p, shown_s); p = strs(p, " S"); p = decs(p, fps_core);
             p = strs(p, " C"); p = decs(p, copy_show * 356 / 1000); p = strs(p, "/"); p = decs(p, copy_max * 356 / 1000);
             p = strs(p, packed ? " B" : " W"); p = decs(p, words / 1000); p = strs(p, " L"); p = decs(p, late_show);
+            if (zlate) { p = strs(p, " Z"); p = decs(p, zlate); }
             if (cut) { p = strs(p, " X"); p = decs(p, cut); }       /* (40 letters a line: the zeros left out) */
             if (fixed) { p = strs(p, " F"); p = decs(p, fixed); }
             { const uint32_t d = M_R(R_LOST) & 0xFF; if (d) { p = strs(p, " D"); p = decs(p, d); } }
@@ -841,6 +857,9 @@ int main(void)
             cram[0] = 0;
             for (int i = 1; i <= ncol; i++) cram[i] = pal[i];
             if (status && ncol < 255) cram[255] = 0x7FFF;
+            /* (docs/16) the colours must land in the swap's blank: Z counts the pictures whose colour write ended after it
+               (shown only when not 0) - a video of the status line then says whether the wrong colours are this */
+            if (!(MARS_VDP_FBCTL & MARS_VDP_VBLK)) zlate++;
         }
     }
     return 0;
