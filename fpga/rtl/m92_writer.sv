@@ -1,7 +1,8 @@
 // R-Type Leo MD-FX: the picture writer - the M92 core's picture as the 32X wants it, in the cart's SRAM.
 // Written for this port (GPL-2.0-or-later, as the MiSTer core it serves). clk = clk_sys (40 MHz).
 //
-// Each picture's 224 lines from TOP (of the core's 240 visible), 320 pixels each (the core's 319 and a black one), as the 32X VDP's run-length mode
+// Each picture's 224 lines from `top` (of the core's 240 visible; fit 9, docs/09: the load port's word 2 - R-Type Leo's
+// score is on its last lines, Gun Force II's on its first), 320 pixels each (the core's 319 and a black one), as the 32X VDP's run-length mode
 // (mode 3: a word a run, its length - 1 in the high byte, its colour's number in the low): Mega Man X CD32X's fit 9
 // format, at 320 pixels wide. Each picture's colours numbered 1-255 in the order met (0 stays black), from a 512-entry
 // hash table (block RAM: valid, BGR555, number), cleared after each picture. A picture with more than 255 colours (the
@@ -21,7 +22,6 @@
 // Three buffers. A finished picture becomes the front (front, front_frame); the next goes to the buffer that is neither
 // the front nor the one the console has locked (lock: 3 none).
 module m92_writer #(
-    parameter [7:0] TOP = 8'd8,                    // the first of the 240 visible lines kept
     parameter [17:0] BASE0 = 18'h12000,            // the buffers (after the core's RAMs: words 0x00000-0x11FFF)
     parameter [17:0] BASE1 = 18'h1C400,
     parameter [17:0] BASE2 = 18'h26800,
@@ -31,6 +31,7 @@ module m92_writer #(
 ) (
     input clk,
     input reset,
+    input [7:0] top,                               // the first of the 240 visible lines kept (0-16)
 
     input ce_pix,
     input [14:0] rgb,
@@ -52,7 +53,7 @@ module m92_writer #(
 
 // ---- the pixels of the kept lines, into a FIFO: {line start, line end, picture end, BGR555}
 reg [8:0] x; reg [8:0] y; reg phb, pvb; reg in_line;
-wire keep = (y >= TOP) && (y < TOP + 9'd224);
+wire keep = (y >= {1'b0, top}) && (y < {1'b0, top} + 9'd224);
 reg [17:0] fifo [512];
 reg [8:0] f_wp, f_rp;
 wire [8:0] f_n = f_wp - f_rp;

@@ -103,9 +103,9 @@ static uint16_t m92_inputs(uint16_t p)
     if (p & SEGA_CTRL_LEFT) b |= IN_L;
     if (p & SEGA_CTRL_DOWN) b |= IN_D;
     if (p & SEGA_CTRL_UP) b |= IN_U;
-    if ((p & SEGA_CTRL_B) && (!autofire || (gTicks & 4))) b |= IN_B1;
-    if (p & SEGA_CTRL_C) b |= IN_B2;
-    if ((p & SEGA_CTRL_A) && (gTicks & 4)) b |= IN_B1;
+    if ((p & (SEGA_CTRL_B | SEGA_CTRL_Y)) && (!autofire || (gTicks & 4))) b |= IN_B1;   /* (docs/09: X Y Z as A B C) */
+    if (p & (SEGA_CTRL_C | SEGA_CTRL_Z)) b |= IN_B2;
+    if ((p & (SEGA_CTRL_A | SEGA_CTRL_X)) && (gTicks & 4)) b |= IN_B1;
     return b;
 }
 static void pad_one(int k, uint16_t p)
@@ -145,11 +145,19 @@ static uint16_t want_mode = MARS_VDP_MODE_256, cur_mode = MARS_VDP_MODE_256;
 #define C_WHITE 255
 #define C_YEL   254
 #define C_GREY  253
+static int smooth;                                                  /* (docs/09, the menu's SMOOTH: each picture 2 blanks) */
+static uint32_t flip_t;
 static void flip(void)                                              /* show the other buffer at the next blank */
 {
+    /* SMOOTH: a copy of about a frame shows some pictures one blank and some two - the motion jerks; held to two blanks
+       each, it is an even 30 a second */
+    if (smooth) while (gTicks - flip_t < 1) { }
     const uint16_t cur = MARS_VDP_FBCTL & MARS_VDP_FS;
+    const uint32_t t0 = gTicks;
     MARS_VDP_FBCTL = (uint16_t)(cur ^ 1);
     while ((MARS_VDP_FBCTL & MARS_VDP_FS) == cur) { }
+    while (gTicks == t0) { }                                        /* (the blank's interrupt: the buffer's first tick) */
+    flip_t = gTicks;
     if (want_mode != cur_mode) { MARS_VDP_DISPMODE = (uint16_t)(MARS_224_LINES | want_mode | 0x80); cur_mode = want_mode; }
 }
 static void cram_text(void)
@@ -243,8 +251,11 @@ static const struct mus mus_tab[] = {                               /* R-Type Le
 };
 #endif
 #define MUS_STOP 0x20
+#define MUS_FADE 0x21                                               /* (docs/09: R-Type Leo's fade-out, ~7 s in MAME) */
+static uint32_t fade_at; static int fade_vol = 255;
 static int mdp_on;                                                  /* MD+ is there: the 68000's COMM12 at the start */
-static uint16_t snd_rp, md_pend, md_arg, mus_last = 0xFFFF;
+static uint16_t snd_rp, mus_last = 0xFFFF;
+static uint16_t mq_c[8], mq_a[8]; static int mq_r, mq_w;            /* (the 68000's commands, queued: one at a time) */
 static uint32_t snd_n;
 /* with MD+ the 68000 writes the cart's registers with RV = 1, and the EverDrive then answers an SH2's cart read with
    garbage (Mega Man X docs/15): the master waits here (in SDRAM, as all of this program) with its interrupts off - the
@@ -261,22 +272,32 @@ static void __attribute__((noinline)) md_rv(uint16_t c, uint16_t a)
     *UNCV(&sfx_hold) = 0;
     __asm__ volatile("ldc %0,sr" : : "r"(sr));
 }
-static void md_send(uint16_t c, uint16_t a) { md_pend = c; md_arg = a; }
+static void md_send(uint16_t c, uint16_t a) { if (((mq_w + 1) & 7) == mq_r) return; mq_c[mq_w] = c; mq_a[mq_w] = a; mq_w = (mq_w + 1) & 7; }
 static void mus_step(void)
 {
-    if (md_pend && !MARS_SYS_COMM0) { const uint16_t c = md_pend; md_pend = 0; if (mdp_on) md_rv(c, md_arg); }
+    if (mq_r != mq_w && !MARS_SYS_COMM0) { const uint16_t c = mq_c[mq_r], a = mq_a[mq_r]; mq_r = (mq_r + 1) & 7; if (mdp_on) md_rv(c, a); }
+    /* (docs/09) 0x21, R-Type Leo's fade: MD+'s volume (0x15vv, as MegaSD's - not proven on the console) down in 16 steps
+       over ~7 s, as MAME fades the song; the next song at full volume again */
+    if (fade_at && gTicks - fade_at >= 26) {
+        fade_vol -= 16; if (fade_vol <= 0) { fade_vol = 0; fade_at = 0; } else fade_at = gTicks | 1;
+        md_send(0x0900, (uint16_t)(0x1500 | fade_vol));
+    }
     const uint16_t wp = M_R(R_SND_WP) & 0x1FF;
-    for (int k = 0; k < 512 && snd_rp != wp && !md_pend; k++) {
+    for (int k = 0; k < 512 && snd_rp != wp && ((mq_w - mq_r) & 7) < 5; k++) {
         const uint8_t cmd = (uint8_t)M_R(R_SLOG(snd_rp)); snd_rp = (snd_rp + 1) & 0x1FF; snd_n++;
-        if (cmd == MUS_STOP) { md_send(0x0400, 0); mus_last = cmd; continue; }
+        if (cmd == MUS_STOP) { md_send(0x0400, 0); sfx_stop_all(); mus_last = cmd; fade_at = 0; continue; }   /* (docs/09: 0x20 stops the effects too, MAME) */
+        if (cmd == MUS_FADE) { if (mdp_on) fade_at = gTicks | 1; continue; }
         int music = 0;
         for (unsigned i = 0; i < sizeof mus_tab / sizeof mus_tab[0]; i++)
-            if (mus_tab[i].cmd == cmd) { md_send((uint16_t)(0x0300 | mus_tab[i].rep), (uint16_t)(mus_tab[i].track - 1)); mus_last = cmd; music = 1; }
+            if (mus_tab[i].cmd == cmd) {
+                if (fade_vol != 255 || fade_at) { fade_at = 0; fade_vol = 255; md_send(0x0900, 0x15FF); }
+                md_send((uint16_t)(0x0300 | mus_tab[i].rep), (uint16_t)(mus_tab[i].track - 1)); mus_last = cmd; music = 1;
+            }
         if (!music && sfx_has(cmd)) sfx_play(cmd);
     }
 }
 
-static void mus_pause(void)                                         /* (the menu: MD+ stops; again: the song from its start) */
+static void mus_pause(void)                                         /* (the menu: MD+ pauses; again: resumes, 0x1400 - docs/09) */
 {
     if (!mdp_on) return;
     while (MARS_SYS_COMM0) { }
@@ -389,7 +410,7 @@ static const struct cheat cheats[] = {
 #endif
 #define N_CHEAT ((int)(sizeof cheats / sizeof cheats[0]))
 static const char *const diff_name[4] = { "NORMAL", "EASY", "HARD", "VERY EASY" };
-static int status = M92_STATUS, opt_lives, opt_diff, cheat_on[N_CHEAT], credits_page;
+static int status = M92_STATUS, opt_lives, opt_diff, opt_nocont, opt_demo, cheat_on[N_CHEAT], credits_page;
 static uint16_t dip_sent;
 static void cheats_poke(void)                                       /* (every picture) */
 {
@@ -401,18 +422,19 @@ static void cheats_poke(void)                                       /* (every pi
             if (two_players && cheats[c].p2[k].a) poke(cheats[c].p2[k].a, cheats[c].p2[k].v);
         }
 }
-static uint16_t dip_word(void) { return (uint16_t)(opt_lives | opt_diff << 2); }
-enum { M_RESUME, M_LIVES, M_DIFF, M_STAGE, M_CHEAT0 };
+static uint16_t dip_word(void) { return (uint16_t)(opt_lives | opt_diff << 2 | opt_nocont << 5 | opt_demo << 6); }   /* (the .mra's bits) */
+enum { M_RESUME, M_LIVES, M_DIFF, M_CONT, M_DEMO, M_STAGE, M_CHEAT0 };
 #define M_AUTO      (M_CHEAT0 + N_CHEAT)
 #define M_TWO       (M_AUTO + 1)
-#define M_RESTART   (M_AUTO + 2)
-#define M_STATUS    (M_AUTO + 3)
-#define M_CREDITS   (M_AUTO + 4)
-#define M_N         (M_AUTO + 5)
+#define M_SMOOTH    (M_AUTO + 2)
+#define M_RESTART   (M_AUTO + 3)
+#define M_STATUS    (M_AUTO + 4)
+#define M_CREDITS   (M_AUTO + 5)
+#define M_N         (M_AUTO + 6)
 static void menu_text(int row, const char *t, int sel, int grey)
 {
     char b[44], *p = strs(b, sel ? "> " : "  "); strs(p, t);
-    text(40, 34 + row * 10, b, grey ? C_GREY : sel ? C_YEL : C_WHITE);
+    text(40, 30 + row * 9, b, grey ? C_GREY : sel ? C_YEL : C_WHITE);
 }
 static void menu_draw(int sel)
 {
@@ -433,10 +455,12 @@ static void menu_draw(int sel)
 #endif
             text(40, 190, "ANY BUTTON: BACK", C_WHITE);
         } else {
-            text(40, 18, M92_TITLE " - PAUSED", C_YEL);
+            text(40, 16, M92_TITLE " - PAUSED", C_YEL);
             menu_text(M_RESUME, "RESUME", sel == M_RESUME, 0);
             p = strs(b, "LIVES           < "); p = strs(p, lives_name[opt_lives]); strs(p, " >"); menu_text(M_LIVES, b, sel == M_LIVES, 0);
             p = strs(b, "DIFFICULTY      < "); p = strs(p, diff_name[opt_diff]); strs(p, " >"); menu_text(M_DIFF, b, sel == M_DIFF, 0);
+            menu_text(M_CONT, opt_nocont ? "CONTINUE        < NO >" : "CONTINUE        < YES >", sel == M_CONT, 0);
+            menu_text(M_DEMO, opt_demo ? "DEMO SOUNDS     < ON >" : "DEMO SOUNDS     < OFF >", sel == M_DEMO, 0);
             p = strs(b, "STAGE           < "); p = strs(p, stage_name[opt_stage]); strs(p, " >"); menu_text(M_STAGE, b, sel == M_STAGE, !fit8);
             for (int c = 0; c < N_CHEAT; c++) {
                 p = strs(b, cheats[c].name); while (p < b + 15) *p++ = ' '; *p = 0;   /* (15 + " < " = the 18th letter) */
@@ -444,18 +468,20 @@ static void menu_draw(int sel)
             }
             menu_text(M_AUTO, autofire ? "AUTOFIRE        < ON >" : "AUTOFIRE        < OFF >", sel == M_AUTO, 0);
             menu_text(M_TWO, two_players ? "2 PLAYERS       < ON >" : "2 PLAYERS       < OFF >", sel == M_TWO, !fit8);
+            menu_text(M_SMOOTH, smooth ? "SMOOTH 30       < ON >" : "SMOOTH 30       < OFF >", sel == M_SMOOTH, 0);
             menu_text(M_RESTART, "RESTART", sel == M_RESTART, !fit8);
             menu_text(M_STATUS, status ? "STATUS          < ON >" : "STATUS          < OFF >", sel == M_STATUS, 0);
             menu_text(M_CREDITS, "CREDITS", sel == M_CREDITS, 0);
-            const int y = 34 + M_N * 10 + 4;
-            if (sel == M_LIVES || sel == M_DIFF) text(40, y, "AT THE GAME'S NEXT START", C_GREY);
+            const int y = 30 + M_N * 9 + 4;
+            if (sel == M_LIVES || sel == M_DIFF || sel == M_CONT || sel == M_DEMO) text(40, y, "AT THE GAME'S NEXT START", C_GREY);
             else if (sel == M_STAGE) text(40, y, fit8 ? "A NEW GAME STARTS THERE" : "NEEDS THE FIT 8 CORE", C_GREY);
             else if (sel == M_TWO) text(40, y, "PAD 2 PLAYS PLAYER 2", C_GREY);
             else if (sel == M_RESTART) text(40, y, "A: THE GAME FROM ITS START", C_GREY);
+            else if (sel == M_SMOOTH) text(40, y, "AN EVEN 30 PICTURES A SECOND", C_GREY);
             else if (!fit8 && sel >= M_CHEAT0 && sel < M_AUTO) text(40, y, "NEEDS THE FIT 8 CORE", C_GREY);
-            text(160 - 20 * 4, 192, "Ported by MicroNut99", C_GREY);   /* (the owner: centred near the foot, after CREDITS) */
-            text(40, 204, "UP/DOWN PICK  LEFT/RIGHT SET", C_WHITE);
-            text(40, 214, "A/START: DO IT   B: BACK", C_WHITE);
+            text(160 - 20 * 4, 189, "Ported by MicroNut99", C_GREY);   /* (the owner: centred near the foot, after CREDITS) */
+            text(40, 200, "UP/DOWN PICK  LEFT/RIGHT SET", C_WHITE);
+            text(40, 210, "A/START: DO IT   B: BACK", C_WHITE);
         }
         flip();
         cram_text();
@@ -497,10 +523,13 @@ static void menu(void)
         if (d || act) {
             if (sel == M_LIVES) opt_lives = (opt_lives + (d ? d : 1) + 4) & 3;
             if (sel == M_DIFF) opt_diff = (opt_diff + (d ? d : 1) + 4) & 3;
+            if (sel == M_CONT) opt_nocont ^= 1;
+            if (sel == M_DEMO) opt_demo ^= 1;
             if (sel == M_STAGE && fit8) opt_stage = (opt_stage + (d ? d : 1) + N_STAGE) % N_STAGE;
             if (sel >= M_CHEAT0 && sel < M_AUTO && fit8) cheat_on[sel - M_CHEAT0] ^= 1;
             if (sel == M_AUTO) autofire ^= 1;
             if (sel == M_TWO && fit8) two_players ^= 1;
+            if (sel == M_SMOOTH) smooth ^= 1;
             if (sel == M_STATUS) status ^= 1;
         }
         if (hit & SEGA_CTRL_B) break;

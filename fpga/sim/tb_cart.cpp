@@ -67,6 +67,8 @@ int main(int argc, char** argv) {
     auto push = [&](uint32_t a, bool wr, uint16_t d, int clocks, int tag) { q.push_back({a, wr, d, clocks, tag}); };
     push(W | 0x41000, true, 0, 12, 0); push(W | 0x000000, false, 0, 6, 0);           // the board byte (word 0)
     push(W | 0x41002, true, (uint16_t)board, 12, 0); push(W | 0x000000, false, 0, 6, 0);
+    const int top = getenv("TB_TOP") ? atoi(getenv("TB_TOP")) : 8;   // (fit 9) the picture's first line: word 2
+    if (getenv("TB_TOP")) { push(W | 0x41008, true, 0, 12, 0); push(W | 0x000000, false, 0, 6, 0); push(W | 0x4100A, true, (uint16_t)top, 12, 0); push(W | 0x000000, false, 0, 6, 0); }
     push(W | 0x413FC, true, 0x4D39, 12, 0); push(W | 0x000000, false, 0, 6, 0);       // the key's high half, a gap
     push(W | 0x413FE, true, 0x324B, 12, 0); push(W | 0x000000, false, 0, 6, 0);       // its low half
     push(W | 0x40080, false, 0, 12, 0);                                               // the start
@@ -247,7 +249,7 @@ int main(int argc, char** argv) {
             phb = hb;
             if (vb && !pvb) {
                 if (t->on) {
-                    if (pics_core >= 1 && y == 240) { for (int yy = 0; yy < 240; yy++) cur[yy * 320 + 319] = 0; crop[pics_core].assign(cur.begin() + 8 * 320, cur.begin() + 232 * 320); if (crop.size() > 12) crop.erase(crop.begin()); }
+                    if (pics_core >= 1 && y == 240) { for (int yy = 0; yy < 240; yy++) cur[yy * 320 + 319] = 0; crop[pics_core].assign(cur.begin() + top * 320, cur.begin() + (top + 224) * 320); if (crop.size() > 12) crop.erase(crop.begin()); }
                     pics_core++;
                 }
                 if (fxt && t->on) {       // TB_FX=1 (docs/08): pause 400-460, a poke at 500, the core reset at 600

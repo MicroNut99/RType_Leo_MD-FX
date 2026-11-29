@@ -31,10 +31,10 @@ static uint32_t fx_addr(uint32_t o)
 }
 #define FX_FILE     0x02080000u
 
-typedef struct { const int8_t *data; uint32_t len, gen, step; } Voice;     /* len, pos: 16.16 */
+typedef struct { const int8_t *data; uint32_t len, gen, step, loop; } Voice;   /* len, pos, loop: 16.16; loop 0: once */
 static Voice voice[VOICES];                                                 /* (the master writes them past the cache) */
 static uint8_t voice_cmd[VOICES]; static uint32_t voice_age[VOICES], age;
-static const int8_t *fx_ptr[256]; static uint32_t fx_len[256];
+static const int8_t *fx_ptr[256]; static uint32_t fx_len[256], fx_loop[256];   /* fx_loop: the loop's start + 1 (0: none) */
 static uint32_t v_pos[VOICES], v_gen[VOICES];                               /* (the slave's) */
 static uint32_t eng_buf[2][ENG_N]; static int32_t mix_s[ENG_N]; static int eng_cur;
 static int8_t pre[PRE_MAX] __attribute__((aligned(16)));
@@ -70,6 +70,7 @@ int sfx_init(void)
         const uint32_t len = (uint32_t)e[8] << 24 | (uint32_t)e[9] << 16 | (uint32_t)e[10] << 8 | e[11];
         const int c = e[0];
         fx_len[c] = len;
+        fx_loop[c] = (e[1] & 2) ? (uint32_t)(e[2] << 8 | e[3]) + 1 : 0;   /* (docs/09: Gun Force II's hums, until 0x20) */
         if ((e[1] & 1) && used + len <= PRE_MAX) {
             const volatile int8_t *s = (const volatile int8_t *)(fx_addr(off) | 0x20000000u);
             for (uint32_t k = 0; k < len; k++) pre[used + k] = s[k];
@@ -100,7 +101,7 @@ void sfx_play(int cmd)                                                      /* (
     }
     volatile Voice *p = UNC(&voice[v]);
     p->data = 0;                                                            /* (the slave leaves it while it changes) */
-    p->len = fx_len[cmd] << 16; p->step = fx_step;
+    p->len = fx_len[cmd] << 16; p->step = fx_step; p->loop = fx_loop[cmd] ? (fx_loop[cmd] - 1) << 16 : 0xFFFFFFFFu;
     p->gen = p->gen + 1;
     p->data = fx_ptr[cmd];
     voice_cmd[v] = (uint8_t)cmd; voice_age[v] = ++age; sfx_started++;
@@ -122,11 +123,14 @@ static void mix(uint32_t *out, int n)
         if (!d) continue;
         const uint32_t gen = v->gen;
         if (gen != v_gen[k]) { v_gen[k] = gen; v_pos[k] = 0; }
-        uint32_t pos = v_pos[k]; const uint32_t len = v->len, step = v->step;
+        uint32_t pos = v_pos[k]; const uint32_t len = v->len, step = v->step, loop = v->loop;
         int i = 0;
-        for (; i < n && pos < len; i++, pos += step) mix_s[i] += d[pos >> 16];
+        for (; i < n; i++, pos += step) {
+            if (pos >= len) { if (loop >= len) break; pos = loop + (pos - len); }   /* (a loop: round again) */
+            mix_s[i] += d[pos >> 16];
+        }
         v_pos[k] = pos;
-        if (pos >= len && v->gen == gen) v->data = 0;                       /* (done: free) */
+        if (pos >= len && loop >= len && v->gen == gen) v->data = 0;        /* (done: free) */
     }
     for (int i = 0; i < n; i++) {
         int32_t s = ENG_MID + (mix_s[i] << 1);                              /* (one voice at full: half the width) */

@@ -199,6 +199,8 @@ do_main:
         move.w  #M92_BOARD,0x341002
         move.w  #0,0x341004         /* word 1, the DIP switches (bits 23-16, 15-0) */
         move.w  #0,0x341006
+        move.w  #0,0x341008         /* word 2 (fit 9, docs/09): the picture's first line of 240 - R-Type Leo's score is */
+        move.w  #M92_TOP,0x34100A   /* on its last lines (16), Gun Force II's on its first (8) */
         move.w  #0x4D39,0x3413FC    /* word 0xFF, the key 'M92K' */
         move.w  #0x324B,0x3413FE
 | (Mega Man X CD32X docs/15) MD+ in the same RV = 1 window: 0xCD54 opens its registers, "RATE" if it is there
@@ -247,6 +249,10 @@ handle_req:
         bhi.b   3f
         cmpi.w  #0x0800,d0
         bhs     dip_write
+        cmpi.w  #0x09FF,d0
+        bhi.b   3f
+        cmpi.w  #0x0900,d0
+        bhs     mdp_raw
 3:
         move.w  #0,0xA15120         /* done (unknown, or no MD+) */
         bra.b   main_loop
@@ -333,10 +339,20 @@ mdp_pause:                              /* the menu: stop; again: the song from 
         bsr     mdp_send
         bra.b   2f
 1:      move.w  #0,mdp_paused
-        move.w  mdp_last,d1
-        beq.b   2f
+        tst.w   mdp_last
+        beq.b   2f                              /* (nothing was playing) */
+        move.w  #0x1400,d1                      /* (docs/09) resume where it stopped (MD+'s 0x1400, Super Hang-On FX) */
         bsr     mdp_send
 2:      move.w  #0,0xA15120
+        bra     main_loop
+
+| (docs/09) 0x09: COMM2 = an MD+ command as it is (the fade's volume steps 0x15vv)
+mdp_raw:
+        tst.w   mdp_ok
+        beq.b   9f
+        move.w  0xA15122,d1
+        bsr     mdp_send
+9:      move.w  #0,0xA15120
         bra     main_loop
 
 vert_blank:

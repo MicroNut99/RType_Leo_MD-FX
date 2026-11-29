@@ -10,7 +10,8 @@
 //                      6 the version 0x0100, 7 bit 0 the core running, bit 1 armed
 //   + 0x40080          a read: the core starts (once armed)
 //   + 0x40100 + b x 2  a read: picture b locked (0-2; 3 none) - the writer never writes it nor the newest
-//   + 0x41000-0x413FF  the load port: word n at + 0x41000 + n x 4 (its high half; low half at + 2); word 0xFF the key
+//   + 0x41000-0x413FF  the load port: word n at + 0x41000 + n x 4 (its high half; low half at + 2); word 2 (fit 9) the
+//                      picture's first line of 240 (0-16; 8 until written); word 0xFF the key
 //                      'M92K' arms the core; word 0 the board (MiSTer's .mra board byte: R-Type Leo 0x00, Gun Force II
 //                      0x06), word 1 the DIP switches (MiSTer's dip_sw: 0 = the games' defaults)
 //   + 0x4E000-0x4E3FF  the sound log: 512 words {frame bits 7-0, command}, the newest at the write pointer - 1
@@ -45,6 +46,7 @@ module m92_window (
     output reg on,
     output reg [8:0] cfg_board,
     output reg [23:0] cfg_dip,
+    output reg [7:0] cfg_top,       // (fit 9) the load port's word 2: the picture's first line (8 until written)
 
     output reg [11:0] pad,
     output reg [11:0] pad2,
@@ -93,13 +95,14 @@ wire [18:0] ea = {ra3[18:1], 1'b0};
 reg [3:0] s_w; reg [15:0] key_hi;
 always_ff @(posedge clk) begin
     s_w <= {s_w[2:0], w26 && bus_addr[18:10] == 9'h104 && bus_we};
-    if (reset) begin armed <= 1'b0; cfg_board <= 9'd0; cfg_dip <= 24'd0; end
+    if (reset) begin armed <= 1'b0; cfg_board <= 9'd0; cfg_dip <= 24'd0; cfg_top <= 8'd8; end
     else if (s_w[2:0] == 3'b011) begin
         if (!bus_addr[1]) key_hi <= bus_data;
         else begin
             if (bus_addr[9:2] == 8'hFF) armed <= {key_hi, bus_data} == 32'h4D39324B;      // 'M92K'
             if (bus_addr[9:2] == 8'h00) cfg_board <= bus_data[8:0];
             if (bus_addr[9:2] == 8'h01) cfg_dip <= {key_hi[7:0], bus_data};
+            if (bus_addr[9:2] == 8'h02) cfg_top <= (bus_data[7:0] > 8'd16) ? 8'd16 : bus_data[7:0];
         end
     end
 end
@@ -198,7 +201,7 @@ always_ff @(posedge clk) begin
         4'd3: map_do <= {7'd0, s_wp};
         4'd4: map_do <= 16'h4D39;
         4'd5: map_do <= {8'd0, lost};
-        4'd6: map_do <= 16'h0101;
+        4'd6: map_do <= 16'h0102;
         4'd7: map_do <= {13'd0, paused, armed, on};
         4'd8: map_do <= peek_q;
         4'd9: map_do <= {15'd0, peek_pend | pk_wait | peek_go};

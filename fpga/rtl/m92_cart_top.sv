@@ -35,7 +35,7 @@ wire bg_req, sp_req, cpu_req, bg_rdy, sp_rdy, cpu_rdy;
 wire [31:0] bg_d; wire [63:0] sp_d, cpu_d;
 wire [14:0] rgb15;
 wire [17:0] w_addr, c_addr; wire [15:0] w_data, c_data; wire w_req, w_ack, c_req, c_ack;
-wire [8:0] cfg_board; wire [23:0] cfg_dip;
+wire [8:0] cfg_board; wire [23:0] cfg_dip; wire [7:0] cfg_top;
 wire [11:0] pad, pad2; wire pause, paused, srst; wire [14:0] poke_a; wire [1:0] poke_be; wire [7:0] poke_d; wire poke_req;
 wire [1:0] lock, front; wire [15:0] front_frame, frames; wire [7:0] lost;
 
@@ -96,7 +96,7 @@ m92_psram roms(
 reg snd_p; always_ff @(posedge clk_sys) snd_p <= snd_wr;
 
 m92_writer #(.BASE0(B0), .BASE1(B1), .BASE2(B2)) writer(
-    .clk(clk_sys), .reset(~core_rst_n),
+    .clk(clk_sys), .reset(~core_rst_n), .top(cfg_top),
     .ce_pix(ce_pix), .rgb(rgb15), .hblank(HBlank), .vblank(VBlank),
     .w_addr(pw_addr), .w_data(pw_data), .w_req(pw_req), .w_ack(pw_ack),
     .lock(lock), .front(front), .front_frame(front_frame), .frames(frames), .lost(lost)
@@ -105,7 +105,7 @@ m92_writer #(.BASE0(B0), .BASE1(B1), .BASE2(B2)) writer(
 m92_window window(
     .clk(clk_sys), .reset(reset),
     .bus_addr(bus_addr), .bus_ce(bus_ce), .bus_oe(bus_oe), .bus_we(bus_we), .bus_data(bus_data),
-    .map_do(map_do), .ours(ours), .armed(armed), .on(on), .cfg_board(cfg_board), .cfg_dip(cfg_dip),
+    .map_do(map_do), .ours(ours), .armed(armed), .on(on), .cfg_board(cfg_board), .cfg_dip(cfg_dip), .cfg_top(cfg_top),
     .pad(pad), .pad2(pad2), .pause(pause), .paused(paused), .srst(srst),
     .poke_a(poke_a), .poke_be(poke_be), .poke_d(poke_d), .poke_req(poke_req), .poke_ack(poke_ack),
     .lock(lock), .front(front), .front_frame(front_frame), .frames(frames), .lost(lost),

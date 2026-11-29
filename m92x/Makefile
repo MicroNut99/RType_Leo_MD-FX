@@ -8,8 +8,10 @@ M92_VER ?= V01
 M92_STATUS ?= 1
 ifeq ($(M92_GAME),2)
 M92_BOARD = 0x06
+M92_TOP = 8
 else
 M92_BOARD = 0x00
+M92_TOP = 16
 endif
 
 TARGET  = m92x
@@ -43,7 +45,7 @@ $(TARGET).elf: src-md/m68k.bin $(OBJS) mars_ram.ld
 	$(SHCC) $(LDFLAGS) $(OBJS) $(LIBS) -o $@
 
 src-md/m68k.bin: src-md/crt0.s src-md/main.c
-	$(MAKE) -C src-md ROOTDIR=$(ROOTDIR) MDASFLAGS="--defsym M92_BOARD=$(M92_BOARD)"
+	$(MAKE) -C src-md ROOTDIR=$(ROOTDIR) MDASFLAGS="--defsym M92_BOARD=$(M92_BOARD) --defsym M92_TOP=$(M92_TOP)"
 
 $(BUILD)/crt0.o: src/crt0.s src-md/m68k.bin | $(BUILD)
 	$(SHAS) $(ASFLAGS) -I. -o $@ $<
