@@ -40,3 +40,8 @@ stripes and the levels that never load: the bench's chip model cannot lose data)
 Effects not in SDRAM are fed in flip()'s wait when the core has just finished a picture (its blank: nothing fetched),
 1,200 samples a voice; the main loop feeds only a voice under 700 samples ahead. `FIT11` on the FULL status line.
 ares: the sound's level as V13's, no trap.
+
+## Fit 11 built (the owner's Quartus, 29 Nov 14:24)
+
+15,051 logic elements (98 %), 424,192 memory bits, timing met (setup +4.103 ns at 40 MHz, hold +0.385 ns), rbf md5
+`833dc05c...` - in both `sd_v14` kits as `mega-pro.rbf` (R-Type Leo V14 `55809aa7...`, Gun Force II V14 `801b82bc...`).
