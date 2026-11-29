@@ -16,6 +16,14 @@
 //   + 0x4E000-0x4E3FF  the sound log: 512 words {frame bits 7-0, command}, the newest at the write pointer - 1
 //   + 0x60000 + (b << 1)  a read: the inputs b (12 bits: 9-0 player 1 as MiSTer's p1_input - right left down up, button 1
 //                      to 6 -, 10 start 1, 11 coin 1)
+// Version 0x0101 (docs/08, fit 8):
+//   + 0x70000 + (b << 1)  a read: player 2's inputs (the same bits: start 2, coin 2)
+//   + 0x40180 / + 0x40182 a read: the core paused / running again (MiSTer's pause_rq: the CPU stops at the next blank;
+//                      the picture goes on as it stands); register 7 bit 2: paused
+//   + 0x40184          a read: the core reset (16 clocks; the window, its memories and the key kept): the game again
+//   + 0x50000 + (a << 1)  a read: the poke's word address a (15 bits: the CPU's RAM 0xE0000 + 2a)
+//   + 0x4C000 + (v << 1)  a read: the poke: v = {byte enables (2), the byte (8)} written to that word (both bytes = the
+//                      byte, the enables pick: 01 the even address, 10 the odd) - the options' lives, invulnerability
 // A read that does something counts once its whole address is the same in three samples with CE and OE down (Mega Man X
 // CD32X's rule, from Metal Slug CD32X's console findings), and once a read.
 module m92_window (
@@ -37,6 +45,15 @@ module m92_window (
     output reg [23:0] cfg_dip,
 
     output reg [11:0] pad,
+    output reg [11:0] pad2,
+    output reg pause,
+    input paused,
+    output reg srst,                // a pulse: the core reset
+    output reg [14:0] poke_a,
+    output reg [1:0] poke_be,
+    output reg [7:0] poke_d,
+    output reg poke_req,
+    input poke_ack,
     output reg [1:0] lock,
     input [1:0] front,
     input [15:0] front_frame,
@@ -87,11 +104,21 @@ end
 
 // ---- start, lock, the inputs
 always_ff @(posedge clk) begin
-    if (reset) begin on <= 1'b0; lock <= 2'd3; pad <= 12'd0; end
+    srst <= 1'b0;
+    if (poke_ack) poke_req <= 1'b0;
+    if (reset) begin on <= 1'b0; lock <= 2'd3; pad <= 12'd0; pad2 <= 12'd0; pause <= 1'b0; poke_req <= 1'b0; end
     else begin
         if (e26 && armed && ea[18:8] == 11'h400 && ea[7:1] == 7'h40) on <= 1'b1;
-        if (e26 && ea[18:8] == 11'h401) lock <= ea[2:1];
+        if (e26 && ea[18:8] == 11'h401 && ea[7] == 1'b0) lock <= ea[2:1];
+        if (e26 && ea[18:8] == 11'h401 && ea[7:3] == 5'b10000) begin    // + 0x40180-0x40187
+            if (ea[2:1] == 2'd0) pause <= 1'b1;
+            if (ea[2:1] == 2'd1) pause <= 1'b0;
+            if (ea[2:1] == 2'd2) srst <= 1'b1;
+        end
         if (e26 && ea[18:15] == 4'hC) pad <= ea[12:1];
+        if (e26 && ea[18:15] == 4'hE) pad2 <= ea[12:1];
+        if (e26 && ea[18:16] == 3'b101) poke_a <= ea[15:1];
+        if (e26 && ea[18:11] == 8'h98) begin poke_be <= ea[10:9]; poke_d <= ea[8:1]; poke_req <= 1'b1; end   // + 0x4C000-0x4C7FF
     end
 end
 
@@ -160,8 +187,8 @@ always_ff @(posedge clk) begin
         4'd3: map_do <= {7'd0, s_wp};
         4'd4: map_do <= 16'h4D39;
         4'd5: map_do <= {8'd0, lost};
-        4'd6: map_do <= 16'h0100;
-        4'd7: map_do <= {14'd0, armed, on};
+        4'd6: map_do <= 16'h0101;
+        4'd7: map_do <= {13'd0, paused, armed, on};
         default: map_do <= 16'd0;
         endcase
     end else if (snd_zone) map_do <= slog_q;

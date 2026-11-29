@@ -78,9 +78,11 @@ void m92_purge(void);
 /* a word of the window's picture read twice past the cache: the first read makes the window fetch its line */
 static inline uint16_t M_P(uint32_t off) { (void)*(volatile uint16_t *)(WIN + off); return *(volatile uint16_t *)(WIN + off); }
 
-/* ---- the pad: the Genesis pad 1 (the 68000's blank writes it to COMM8) to the core's inputs: bits 0-3 right left down
-   up, 4-9 buttons 1-6, 10 start 1, 11 coin 1 (MiSTer's p1_input, m92_window.sv). B = button 1 (shot), C = button 2,
-   A = button 1 repeated (8 a second), Start = a coin then start 1, Mode = a coin */
+/* ---- the pads: Genesis pad 1 (the 68000's blank writes it to COMM8) and pad 2 (COMM10) to the core's inputs: bits 0-3
+   right left down up, 4-9 buttons 1-6, 10 start, 11 coin (MiSTer's p1_input / p2_input, m92_window.sv). B = button 1
+   (shot), C = button 2, A = button 1 repeated (8 a second; AUTOFIRE: B too). A tap of Start = a coin, then start (sent
+   when Start is let go); Start held half a second (pad 1) = the menu (docs/08); Mode = a coin. Pad 2 is player 2 (fit 8
+   on, 2 PLAYERS in the menu). */
 #define IN_R 0x001
 #define IN_L 0x002
 #define IN_D 0x004
@@ -89,9 +91,10 @@ static inline uint16_t M_P(uint32_t off) { (void)*(volatile uint16_t *)(WIN + of
 #define IN_B2 0x020
 #define IN_START 0x400
 #define IN_COIN 0x800
-static volatile int pad_on;
-static volatile uint16_t pad_md, pad_in = 0xFFFF;
-static int st_seq, mode_seq, st_prev, mode_prev;
+#define R_PAD2(b)   (0x70000u + ((uint32_t)(b) << 1))
+static volatile int pad_on, menu_req, menu_open, autofire, two_players;
+static volatile uint16_t pad_md, pad_md2, pad_in[2] = { 0xFFFF, 0xFFFF };
+static int st_seq[2], st_hold[2], mode_seq[2], mode_prev[2];
 static uint16_t m92_inputs(uint16_t p)
 {
     if ((p & SEGA_CTRL_TYPE) == SEGA_CTRL_NONE || p == 0xFFFF) return 0;
@@ -100,33 +103,42 @@ static uint16_t m92_inputs(uint16_t p)
     if (p & SEGA_CTRL_LEFT) b |= IN_L;
     if (p & SEGA_CTRL_DOWN) b |= IN_D;
     if (p & SEGA_CTRL_UP) b |= IN_U;
-    if (p & SEGA_CTRL_B) b |= IN_B1;
+    if ((p & SEGA_CTRL_B) && (!autofire || (gTicks & 4))) b |= IN_B1;
     if (p & SEGA_CTRL_C) b |= IN_B2;
     if ((p & SEGA_CTRL_A) && (gTicks & 4)) b |= IN_B1;
     return b;
 }
-static void pad_send(void)                                          /* (each blank) */
+static void pad_one(int k, uint16_t p)
 {
-    const uint16_t p = (uint16_t)MARS_SYS_COMM8;
-    pad_md = p;
     uint16_t b = m92_inputs(p);
     const int there = (p & SEGA_CTRL_TYPE) != SEGA_CTRL_NONE && p != 0xFFFF;
     const int st = there && (p & SEGA_CTRL_START), md = there && (p & SEGA_CTRL_MODE) && (p & SEGA_CTRL_TYPE) == SEGA_CTRL_SIX;
-    if (st && !st_prev && !st_seq) st_seq = 1;                      /* Start: a coin (6 blanks), 6 blanks, start (6) */
-    if (md && !mode_prev && !mode_seq) mode_seq = 1;
-    st_prev = st; mode_prev = md;
-    if (st_seq) { if (st_seq <= 6) b |= IN_COIN; else if (st_seq > 12) b |= IN_START; if (++st_seq > 18) st_seq = 0; }
-    if (mode_seq) { if (mode_seq <= 6) b |= IN_COIN; if (++mode_seq > 12) mode_seq = 0; }
-    if (b != pad_in) { pad_in = b; (void)M_R(R_PAD(b)); }
+    if (st) { if (st_hold[k] < 1000) st_hold[k]++; if (k == 0 && st_hold[k] == 30) menu_req = 1; }
+    else { if (st_hold[k] > 0 && (st_hold[k] < 30 || k) && !st_seq[k]) st_seq[k] = 1; st_hold[k] = 0; }
+    if (md && !mode_prev[k] && !mode_seq[k]) mode_seq[k] = 1;
+    mode_prev[k] = md;
+    if (st_seq[k]) { if (st_seq[k] <= 6) b |= IN_COIN; else if (st_seq[k] > 12) b |= IN_START; if (++st_seq[k] > 18) st_seq[k] = 0; }
+    if (mode_seq[k]) { if (mode_seq[k] <= 6) b |= IN_COIN; if (++mode_seq[k] > 12) mode_seq[k] = 0; }
+    if (b != pad_in[k]) { pad_in[k] = b; (void)M_R(k ? R_PAD2(b) : R_PAD(b)); }
+}
+static int fit8;
+static void pad_send(void)                                          /* (each blank) */
+{
+    pad_md = (uint16_t)MARS_SYS_COMM8; pad_md2 = (uint16_t)MARS_SYS_COMM10;
+    if (menu_open) return;                                          /* (the menu reads pad_md; the core is paused) */
+    pad_one(0, pad_md);
+    if (fit8) pad_one(1, two_players ? pad_md2 : 0xF000);
 }
 void pri_vbi_handler(void)                                          /* the master's vertical blank */
 {
     gTicks++;
     if (pad_on) pad_send();
 }
-/* the slave: nothing yet (the effects, M5, are its); it waits in SDRAM and never reads the cart */
-void secondary(void) { for (;;) { } }
-void sec_dma1_handler(void) { }
+/* the effects (sfx.c, docs/08): the slave mixes them; the master starts them from the sound log */
+int sfx_init(void); void sfx_play(int cmd); void sfx_stop_all(void); int sfx_has(int cmd);
+extern int sfx_count, sfx_pre_n; extern uint32_t sfx_started, sfx_cart;
+extern volatile uint32_t sfx_hold, sfx_held;
+#define UNCV(p) ((volatile uint32_t *)((uint32_t)(p) | 0x20000000u))
 
 /* ---- the messages: 8 bits a pixel (the 32X's packed mode), 320 x 224, colours 253-255 grey, yellow, white */
 static uint16_t want_mode = MARS_VDP_MODE_256, cur_mode = MARS_VDP_MODE_256;
@@ -227,7 +239,7 @@ static const struct mus mus_tab[] = {                               /* Gun Force
 #else
 static const struct mus mus_tab[] = {                               /* R-Type Leo (docs/03) */
     { 0x08, 2, 0 }, { 0x01, 3, 1 }, { 0x02, 4, 1 }, { 0x03, 5, 1 }, { 0x04, 6, 1 }, { 0x09, 7, 1 }, { 0x0A, 8, 1 },
-    { 0x05, 9, 1 }, { 0x0B, 10, 0 }, { 0x06, 11, 0 }, { 0x0C, 11, 1 },
+    { 0x05, 9, 1 }, { 0x0B, 10, 0 }, { 0x0C, 11, 1 },             /* (0x06, the game over jingle: an effect, docs/08) */
 };
 #endif
 #define MUS_STOP 0x20
@@ -242,8 +254,11 @@ static void __attribute__((noinline)) md_rv(uint16_t c, uint16_t a)
     uint32_t sr;
     __asm__ volatile("stc sr,%0" : "=r"(sr));
     __asm__ volatile("ldc %0,sr" : : "r"(0xF0));
+    *UNCV(&sfx_hold) = 1;                                           /* (the slave reads effects from the cart: held) */
+    for (uint32_t n = 0; sfx_count && !*UNCV(&sfx_held) && n < 4000000u; n++) { }
     MARS_SYS_COMM2 = (short)a; MARS_SYS_COMM0 = (short)c;
     for (uint32_t n = 0; MARS_SYS_COMM0 && n < 4000000u; n++) { }
+    *UNCV(&sfx_hold) = 0;
     __asm__ volatile("ldc %0,sr" : : "r"(sr));
 }
 static void md_send(uint16_t c, uint16_t a) { md_pend = c; md_arg = a; }
@@ -254,9 +269,18 @@ static void mus_step(void)
     for (int k = 0; k < 512 && snd_rp != wp && !md_pend; k++) {
         const uint8_t cmd = (uint8_t)M_R(R_SLOG(snd_rp)); snd_rp = (snd_rp + 1) & 0x1FF; snd_n++;
         if (cmd == MUS_STOP) { md_send(0x0400, 0); mus_last = cmd; continue; }
+        int music = 0;
         for (unsigned i = 0; i < sizeof mus_tab / sizeof mus_tab[0]; i++)
-            if (mus_tab[i].cmd == cmd) { md_send((uint16_t)(0x0300 | mus_tab[i].rep), (uint16_t)(mus_tab[i].track - 1)); mus_last = cmd; }
+            if (mus_tab[i].cmd == cmd) { md_send((uint16_t)(0x0300 | mus_tab[i].rep), (uint16_t)(mus_tab[i].track - 1)); mus_last = cmd; music = 1; }
+        if (!music && sfx_has(cmd)) sfx_play(cmd);
     }
+}
+
+static void mus_pause(void)                                         /* (the menu: MD+ stops; again: the song from its start) */
+{
+    if (!mdp_on) return;
+    while (MARS_SYS_COMM0) { }
+    md_rv(0x0600, 0);
 }
 
 #define WDT_W   (*(volatile uint16_t *)0xFFFFFE80)                 /* the watchdog as a stopwatch: 356 us a count */
@@ -278,7 +302,7 @@ static void stall_page(uint32_t ticks, uint16_t last)
         p = strs(p, " LOST "); hexs(p, M_R(R_LOST), 4);
         text(8, 36, b, C_WHITE);
         p = strs(b, "ID "); p = hexs(p, M_R(R_ID), 4); p = strs(p, " VER "); p = hexs(p, M_R(R_VER), 4);
-        p = strs(p, " PAD "); p = hexs(p, pad_in, 4); p = strs(p, " MD "); hexs(p, pad_md, 4);
+        p = strs(p, " PAD "); p = hexs(p, pad_in[0], 4); p = strs(p, " MD "); hexs(p, pad_md, 4);
         text(8, 48, b, C_WHITE);
         p = strs(b, "SND "); p = hexs(p, M_R(R_SND_WP), 4); p = strs(p, " N "); p = decs(p, snd_n);
         p = strs(p, " LAST "); p = hexs(p, mus_last, 2); p = strs(p, " COMM0 "); hexs(p, (uint16_t)MARS_SYS_COMM0, 4);
@@ -302,6 +326,170 @@ static void stall_page(uint32_t ticks, uint16_t last)
     }
 }
 
+/* ---- the menu (docs/08; Mega Man X CD32X's, the owner's "options menu like Metal Slug's"): Start held half a second.
+   The core is paused (fit 8: MiSTer's pause - its CPU stops at the next blank), the music and the effects stop.
+   LIVES and DIFFICULTY are the board's DIP switches (MiSTer's .mra): the 68000 writes them into the load port (its
+   command 0x08); the game reads them when it starts - RESTART (fit 8: the core reset) starts it again. INFINITE LIVES,
+   INVULNERABLE and the rest are MiSTer's .mra cheats, poked into the CPU's RAM through the window (fit 8) at every
+   picture while on. Without fit 8 (an older mega-pro.rbf) the menu has LIVES, DIFFICULTY, AUTOFIRE, STATUS, CREDITS. */
+#define R_PAUSE     0x40180u
+#define R_RUN       0x40182u
+#define R_RESET     0x40184u
+#define R_POKE_A(a) (0x50000u + ((uint32_t)(a) << 1))
+#define R_POKE_V(v) (0x4C000u + ((uint32_t)(v) << 1))
+static void poke(uint32_t addr, uint8_t v)                          /* a byte of the CPU's RAM (0xE0000-0xEFFFF) */
+{
+    const uint32_t w = (addr - 0xE0000u) >> 1;
+    (void)M_R(R_POKE_A(w & 0x7FFF));
+    (void)M_R(R_POKE_V(((addr & 1) ? 0x200u : 0x100u) | v));
+}
+struct pk { uint32_t a; uint8_t v; };
+struct cheat { const char *name; struct pk p1[3], p2[3]; };       /* (MiSTer's .mra cheats: a byte each, every picture) */
+#if M92_GAME == 2
+static const char *const lives_name[4] = { "2", "3", "4", "1" };  /* (Gun Force II (US).mra: DIP bits 0-1) */
+static const struct cheat cheats[] = {
+    { "INFINITE LIVES", { { 0xE9DAC, 0x0A } }, { { 0xE9E2C, 0x0A } } },
+    { "INVULNERABLE",   { { 0xE0238, 0x02 } }, { { 0xE03EB, 0x02 } } },
+    { "INFINITE AMMO",  { { 0xE0230, 0xE7 }, { 0xE0231, 0x03 } }, { { 0xE03E0, 0xE7 }, { 0xE03E1, 0x03 } } },
+    { "INFINITE TIME",  { { 0xE00A4, 0x99 } }, { { 0 } } },
+};
+#else
+static const char *const lives_name[4] = { "3", "2", "4", "5" };  /* (R-Type Leo (World).mra: DIP bits 0-1) */
+static const struct cheat cheats[] = {
+    { "INFINITE LIVES", { { 0xE229A, 0x06 } }, { { 0xE229B, 0x06 } } },
+    { "INVULNERABLE",   { { 0xE286A, 0x60 }, { 0xE27FD, 0x80 } }, { { 0xE28EA, 0x60 }, { 0xE287D, 0x80 } } },
+    { "MAXIMUM POWER",  { { 0xE2855, 0x38 } }, { { 0xE28D5, 0x38 } } },
+};
+#endif
+#define N_CHEAT ((int)(sizeof cheats / sizeof cheats[0]))
+static const char *const diff_name[4] = { "NORMAL", "EASY", "HARD", "VERY EASY" };
+static int status = M92_STATUS, opt_lives, opt_diff, cheat_on[N_CHEAT], credits_page;
+static uint16_t dip_sent;
+static void cheats_poke(void)                                       /* (every picture) */
+{
+    if (!fit8) return;
+    for (int c = 0; c < N_CHEAT; c++) if (cheat_on[c])
+        for (int k = 0; k < 3; k++) {
+            if (cheats[c].p1[k].a) poke(cheats[c].p1[k].a, cheats[c].p1[k].v);
+            if (two_players && cheats[c].p2[k].a) poke(cheats[c].p2[k].a, cheats[c].p2[k].v);
+        }
+}
+static uint16_t dip_word(void) { return (uint16_t)(opt_lives | opt_diff << 2); }
+enum { M_RESUME, M_LIVES, M_DIFF, M_CHEAT0 };
+#define M_AUTO      (M_CHEAT0 + N_CHEAT)
+#define M_TWO       (M_AUTO + 1)
+#define M_RESTART   (M_AUTO + 2)
+#define M_STATUS    (M_AUTO + 3)
+#define M_CREDITS   (M_AUTO + 4)
+#define M_N         (M_AUTO + 5)
+static void menu_text(int row, const char *t, int sel, int grey)
+{
+    char b[44], *p = strs(b, sel ? "> " : "  "); strs(p, t);
+    text(40, 40 + row * 11, b, grey ? C_GREY : sel ? C_YEL : C_WHITE);
+}
+static void menu_draw(int sel)
+{
+    char b[44], *p;
+    for (int k = 0; k < 2; k++) {
+        fb_setup();
+        if (credits_page) {
+            text(40, 40, M92_TITLE " " M92_VER, C_YEL);
+            text(40, 64, "PORTED BY MICRONUT99", C_WHITE);
+            text(40, 88, "THE ARCADE IN THE EVERDRIVE", C_WHITE);
+            text(40, 99, "PRO'S FPGA: MISTER'S IREM M92", C_WHITE);
+            text(40, 110, "CORE (GPL-2.0)", C_WHITE);
+            text(40, 134, "REFERENCE: MAME", C_WHITE);
+#if M92_GAME == 2
+            text(40, 158, "GUN FORCE II (C) IREM 1994", C_GREY);
+#else
+            text(40, 158, "R-TYPE LEO (C) IREM 1992", C_GREY);
+#endif
+            text(40, 190, "ANY BUTTON: BACK", C_WHITE);
+        } else {
+            text(40, 20, M92_TITLE " - PAUSED", C_YEL);
+            menu_text(M_RESUME, "RESUME", sel == M_RESUME, 0);
+            p = strs(b, "LIVES           < "); p = strs(p, lives_name[opt_lives]); strs(p, " >"); menu_text(M_LIVES, b, sel == M_LIVES, 0);
+            p = strs(b, "DIFFICULTY      < "); p = strs(p, diff_name[opt_diff]); strs(p, " >"); menu_text(M_DIFF, b, sel == M_DIFF, 0);
+            for (int c = 0; c < N_CHEAT; c++) {
+                p = strs(b, cheats[c].name); while (p < b + 15) *p++ = ' '; *p = 0;   /* (15 + " < " = the 18th letter) */
+                strs(p, cheat_on[c] ? " < ON >" : " < OFF >"); menu_text(M_CHEAT0 + c, b, sel == M_CHEAT0 + c, !fit8);
+            }
+            menu_text(M_AUTO, autofire ? "AUTOFIRE        < ON >" : "AUTOFIRE        < OFF >", sel == M_AUTO, 0);
+            menu_text(M_TWO, two_players ? "2 PLAYERS       < ON >" : "2 PLAYERS       < OFF >", sel == M_TWO, !fit8);
+            menu_text(M_RESTART, "RESTART", sel == M_RESTART, !fit8);
+            menu_text(M_STATUS, status ? "STATUS          < ON >" : "STATUS          < OFF >", sel == M_STATUS, 0);
+            menu_text(M_CREDITS, "CREDITS", sel == M_CREDITS, 0);
+            const int y = 40 + M_N * 11 + 6;
+            if (sel == M_LIVES || sel == M_DIFF) text(40, y, "AT THE GAME'S NEXT START", C_GREY);
+            else if (sel == M_TWO) text(40, y, "PAD 2 PLAYS PLAYER 2", C_GREY);
+            else if (sel == M_RESTART) text(40, y, "A: THE GAME FROM ITS START", C_GREY);
+            else if (!fit8 && sel >= M_CHEAT0 && sel < M_AUTO) text(40, y, "NEEDS THE FIT 8 CORE", C_GREY);
+            text(40, 200, "UP/DOWN PICK  LEFT/RIGHT SET", C_WHITE);
+            text(40, 211, "A/START: DO IT   B: BACK", C_WHITE);
+        }
+        flip();
+        cram_text();
+    }
+}
+static uint16_t menu_pad(void)                                      /* the Genesis buttons pressed since the last call */
+{
+    static uint16_t prev = 0xFFFF;
+    uint16_t p = pad_md;
+    if ((p & SEGA_CTRL_TYPE) == SEGA_CTRL_NONE || p == 0xFFFF) p = 0;
+    p &= 0x0FFF;
+    const uint16_t hit = p & (uint16_t)~prev;
+    prev = p;
+    return hit;
+}
+static void md_rv(uint16_t c, uint16_t a);
+static void mus_pause(void);
+static uint16_t *last_p;
+static void menu(void)
+{
+    menu_open = 1;
+    if (fit8) (void)M_R(R_PAUSE);
+    mus_pause(); sfx_stop_all();
+    pad_in[0] = pad_in[1] = 0; (void)M_R(R_PAD(0)); if (fit8) (void)M_R(R_PAD2(0));   /* (no button left held) */
+    int sel = 0, restart = 0;
+    credits_page = 0;
+    (void)menu_pad();
+    { uint32_t t = gTicks; while (gTicks - t < 2) { } (void)menu_pad(); }
+    menu_draw(sel);
+    for (;;) {
+        { uint32_t t = gTicks; while (gTicks == t) { } }
+        const uint16_t hit = menu_pad();
+        if (!hit) continue;
+        if (credits_page) { credits_page = 0; menu_draw(sel); continue; }
+        if (hit & SEGA_CTRL_UP) sel = (sel + M_N - 1) % M_N;
+        if (hit & SEGA_CTRL_DOWN) sel = (sel + 1) % M_N;
+        const int d = (hit & SEGA_CTRL_RIGHT) ? 1 : (hit & SEGA_CTRL_LEFT) ? -1 : 0;
+        const int act = (hit & (SEGA_CTRL_A | SEGA_CTRL_START)) != 0;
+        if (d || act) {
+            if (sel == M_LIVES) opt_lives = (opt_lives + (d ? d : 1) + 4) & 3;
+            if (sel == M_DIFF) opt_diff = (opt_diff + (d ? d : 1) + 4) & 3;
+            if (sel >= M_CHEAT0 && sel < M_AUTO && fit8) cheat_on[sel - M_CHEAT0] ^= 1;
+            if (sel == M_AUTO) autofire ^= 1;
+            if (sel == M_TWO && fit8) two_players ^= 1;
+            if (sel == M_STATUS) status ^= 1;
+        }
+        if (hit & SEGA_CTRL_B) break;
+        if (act) {
+            if (sel == M_RESUME) break;
+            if (sel == M_RESTART && fit8) { restart = 1; break; }
+            if (sel == M_CREDITS) credits_page = 1;
+        }
+        menu_draw(sel);
+    }
+    while (pad_md & (SEGA_CTRL_START | SEGA_CTRL_A | SEGA_CTRL_B) && (pad_md & SEGA_CTRL_TYPE) != SEGA_CTRL_NONE) { }
+    st_hold[0] = 1000; st_seq[0] = 0;                               /* (not again until Start is let go) */
+    if (dip_word() != dip_sent) { while (MARS_SYS_COMM0) { } md_rv(0x0800, dip_word()); dip_sent = dip_word(); }
+    if (restart) { (void)M_R(R_RESET); if (last_p) *last_p = 0xFFFF; }
+    menu_req = 0;
+    mus_pause();
+    if (fit8) (void)M_R(R_RUN);
+    menu_open = 0;
+}
+
 static uint16_t pal[256] __attribute__((aligned(16)));
 
 int main(void)
@@ -318,14 +506,17 @@ int main(void)
         message("NO M92 CORE IN THE CART", "PUT ITS MEGA-PRO.RBF BY THE .32X", b);
         while (1) { }
     }
+    fit8 = M_R(R_VER) >= 0x0101;
     p = strs(b, "CORE "); p = hexs(p, M_R(R_VER), 4); p = strs(p, mdp_on ? "  MD+ MUSIC" : "  NO MD+: NO MUSIC");
-    message("THE CORE IS THERE", b, "START: A COIN AND START");
+    message("THE CORE IS THERE", b, "START HELD: THE MENU");
     snd_rp = M_R(R_SND_WP) & 0x1FF;
+    sfx_init();                                                     /* (before the start: the cart is still the mapper's) */
     (void)M_R(R_START);
     pad_on = 1;
 
-    int status = M92_STATUS, primed = 1, mode_was = 0, x_was = 0;
+    int primed = 1, mode_was = 0, x_was = 0;
     uint16_t last = M_R(R_FRONT_FRAME);
+    last_p = &last;
     uint32_t t_sec = gTicks, shown = 0, shown_s = 0, frames_s0 = M_R(R_FRAMES), fps_core = 0, mode_at = 0;
     uint32_t copy_now = 0, copy_show = 0, copy_max = 0, copy_max_s = 0, late = 0, late_at = 0, late_show = 0;
     uint32_t cut = 0, fixed = 0, words = 0, packed_n = 0;
@@ -333,6 +524,7 @@ int main(void)
         uint16_t ff, fr;
         uint32_t t_wait = gTicks, t_page = 0;
         for (;;) {
+            if (menu_req) { menu(); t_wait = gTicks; t_page = 0; frames_s0 = M_R(R_FRAMES); t_sec = gTicks; shown = 0; late_at = late; copy_max_s = 0; }
             mus_step();
             ff = M_R(R_FRONT_FRAME); fr = M_R(R_FRONT);
             if (fr != 3 && ff != last) break;
@@ -357,6 +549,7 @@ int main(void)
         if (primed) { m92_copy_blkp((const void *)(WIN_C + P_PAL), pal, 32); m92_copy_blkp((const void *)(WIN_C + P_IMG), FB, n16); }
         else { m92_copy_blk((const void *)(WIN_C + P_PAL), pal, 32); m92_copy_blk((const void *)(WIN_C + P_IMG), FB, n16); }
         copy_now = WDT_N;
+        cheats_poke();
         if (copy_now > copy_max_s) copy_max_s = copy_now;
         words = n;
         shown++;
@@ -381,10 +574,12 @@ int main(void)
             p = strs(b, "P"); p = decs(p, shown_s); p = strs(p, " S"); p = decs(p, fps_core);
             p = strs(p, " C"); p = decs(p, copy_show * 356 / 1000); p = strs(p, "/"); p = decs(p, copy_max * 356 / 1000);
             p = strs(p, packed ? " B" : " W"); p = decs(p, words / 1000); p = strs(p, " L"); p = decs(p, late_show);
-            p = strs(p, " X"); p = decs(p, cut); p = strs(p, " F"); p = decs(p, fixed);
-            p = strs(p, " D"); p = decs(p, M_R(R_LOST) & 0xFF);
+            if (cut) { p = strs(p, " X"); p = decs(p, cut); }       /* (40 letters a line: the zeros left out) */
+            if (fixed) { p = strs(p, " F"); p = decs(p, fixed); }
+            { const uint32_t d = M_R(R_LOST) & 0xFF; if (d) { p = strs(p, " D"); p = decs(p, d); } }
             p = strs(p, primed ? " P" : " K");
             if (mdp_on) p = strs(p, " M+");
+            if (sfx_count) { p = strs(p, " E"); p = decs(p, sfx_started); }
             if (packed) { fb_box(216, 8); text(4, 216, b, 255); } else rle_text(b, n16 << 3, 255);
         }
         flip();

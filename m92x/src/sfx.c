@@ -1,0 +1,166 @@
+/* sfx.c - R-Type Leo MD-FX / Gun Force II (docs/08): the game's sound effects on the 32X's PWM. MIT (Mega Man X CD32X's
+ * sfx.c, its engine: Road Rash CD32X's engine.c way).
+ *
+ * The cart has no sound board: the effects the game asks it for are played by the 32X. Each one was recorded once from
+ * MAME alone (tools/sfx/rec.sh: the main CPU suspended, the command written to the sound board) into the effects file
+ * (tools/sfx/m92_sfx.py: 'M9FX', 8 bits mono at 11,025 Hz), which tools/m92_cart.sh puts at cart 0x480000 - banks 9-14,
+ * which the 68000 puts in windows 1-5 and 7 (the SH2's 0x02080000-0x022FFFFF and 0x02380000-0x023FFFFF; window 6 is the
+ * core's). Both PSRAM chips are the core's once it runs: every cart read here takes a chip from it for a moment (the
+ * mapper is given it, docs/06). So the effects the game sends most (the file's flag: the play log's counts, ~160 KB)
+ * are copied into SDRAM before the core starts; the rest are read from the cart while they play.
+ * The master reads the core's sound log (main.c) and calls sfx_play(command) for each effect; the slave mixes six voices
+ * into the PWM, its DMA channel 1 from two buffers in turn (CHCR 0x18E5, PWM control 0x0185, 22,041 Hz), stepping the
+ * 11,025 Hz samples. A command already playing starts again on its voice; else a free voice, else the oldest.
+ */
+#include <stdint.h>
+#include "32x.h"
+
+#define UNC(p)      ((__typeof__(p))((uint32_t)(p) | 0x20000000u))          /* (past the cache: shared by the SH2s) */
+#define VOICES      6
+#define ENG_N       256
+#define ENG_CYCLE   1045                                                    /* 23,011,361 / 1044 = 22,041 Hz (NTSC) */
+#define ENG_MID     522
+#define ENG_TOP     (ENG_CYCLE - 8)
+#define PRE_MAX     (160 * 1024 + 4096)
+
+/* the file's offset o as an SH2 address (through the cache): banks 9-13 in windows 1-5, bank 14 in window 7 */
+static uint32_t fx_addr(uint32_t o)
+{
+    const uint32_t w = o >> 19;
+    return 0x02000000u + ((w < 5 ? w + 1 : 7) << 19) + (o & 0x7FFFFu);
+}
+#define FX_FILE     0x02080000u
+
+typedef struct { const int8_t *data; uint32_t len, gen, step; } Voice;     /* len, pos: 16.16 */
+static Voice voice[VOICES];                                                 /* (the master writes them past the cache) */
+static uint8_t voice_cmd[VOICES]; static uint32_t voice_age[VOICES], age;
+static const int8_t *fx_ptr[256]; static uint32_t fx_len[256];
+static uint32_t v_pos[VOICES], v_gen[VOICES];                               /* (the slave's) */
+static uint32_t eng_buf[2][ENG_N]; static int32_t mix_s[ENG_N]; static int eng_cur;
+static int8_t pre[PRE_MAX] __attribute__((aligned(16)));
+static uint32_t fx_step = 0x8000;
+static volatile uint32_t sfx_go;
+/* the master asks (sfx_hold): the slave stops with its interrupts off and says so (sfx_held) while the 68000 holds RV = 1
+   for MD+ (an SH2's cart read is garbage then) - the DMA goes on from the SDRAM buffer meanwhile */
+volatile uint32_t sfx_hold, sfx_held;
+static void sfx_hold_here(void)
+{
+    if (!*UNC(&sfx_hold)) return;
+    uint32_t sr;
+    __asm__ volatile("stc sr,%0" : "=r"(sr));
+    __asm__ volatile("ldc %0,sr" : : "r"(0xF0));
+    *UNC(&sfx_held) = 1;
+    while (*UNC(&sfx_hold)) { }
+    *UNC(&sfx_held) = 0;
+    __asm__ volatile("ldc %0,sr" : : "r"(sr));
+}
+int sfx_count, sfx_pre_n; uint32_t sfx_started, sfx_cart;
+
+/* (the master, BEFORE the core starts: the cart is still the mapper's alone) the table, the preloaded effects copied */
+int sfx_init(void)
+{
+    const volatile uint8_t *f = (const volatile uint8_t *)(FX_FILE | 0x20000000u);
+    if (f[0] != 'M' || f[1] != '9' || f[2] != 'F' || f[3] != 'X') return 0;
+    const int n = f[4] << 8 | f[5], rate = f[6] << 8 | f[7];
+    fx_step = (uint32_t)(((uint64_t)rate << 16) / 22041u);
+    uint32_t used = 0;
+    for (int i = 0; i < n && i < 256; i++) {
+        const volatile uint8_t *e = f + 8 + 12 * i;
+        const uint32_t off = (uint32_t)e[4] << 24 | (uint32_t)e[5] << 16 | (uint32_t)e[6] << 8 | e[7];
+        const uint32_t len = (uint32_t)e[8] << 24 | (uint32_t)e[9] << 16 | (uint32_t)e[10] << 8 | e[11];
+        const int c = e[0];
+        fx_len[c] = len;
+        if ((e[1] & 1) && used + len <= PRE_MAX) {
+            const volatile int8_t *s = (const volatile int8_t *)(fx_addr(off) | 0x20000000u);
+            for (uint32_t k = 0; k < len; k++) pre[used + k] = s[k];
+            fx_ptr[c] = pre + used; used = (used + len + 3) & ~3u; sfx_pre_n++;
+        } else fx_ptr[c] = (const int8_t *)fx_addr(off);
+    }
+    sfx_count = n;
+    *UNC(&sfx_go) = 1;
+    return n;
+}
+
+int sfx_has(int cmd) { return fx_ptr[cmd & 0xFF] != 0; }
+
+void sfx_play(int cmd)                                                      /* (the master) */
+{
+    cmd &= 0xFF;
+    if (!fx_ptr[cmd]) return;
+    int v = -1;
+    for (int k = 0; k < VOICES; k++)
+        if (voice_cmd[k] == cmd) { UNC(&voice[k])->data = 0; voice_cmd[k] = 0; v = k; break; }
+    if (v < 0) {
+        uint32_t oldest = 0xFFFFFFFFu; v = 0;
+        for (int k = 0; k < VOICES; k++) {
+            volatile Voice *p = UNC(&voice[k]);
+            if (!p->data) { v = k; break; }
+            if (voice_age[k] < oldest) { oldest = voice_age[k]; v = k; }
+        }
+    }
+    volatile Voice *p = UNC(&voice[v]);
+    p->data = 0;                                                            /* (the slave leaves it while it changes) */
+    p->len = fx_len[cmd] << 16; p->step = fx_step;
+    p->gen = p->gen + 1;
+    p->data = fx_ptr[cmd];
+    voice_cmd[v] = (uint8_t)cmd; voice_age[v] = ++age; sfx_started++;
+    if ((uint32_t)fx_ptr[cmd] >> 24 == 0x02) sfx_cart++;
+}
+
+void sfx_stop_all(void)                                                     /* (the menu, a reset) */
+{
+    for (int k = 0; k < VOICES; k++) { UNC(&voice[k])->data = 0; voice_cmd[k] = 0; }
+}
+
+/* n samples of the six voices into out (left << 16 | right, the PWM's widths) */
+static void mix(uint32_t *out, int n)
+{
+    for (int i = 0; i < n; i++) mix_s[i] = 0;
+    for (int k = 0; k < VOICES; k++) {
+        volatile Voice *v = UNC(&voice[k]);
+        const int8_t *d = v->data;
+        if (!d) continue;
+        const uint32_t gen = v->gen;
+        if (gen != v_gen[k]) { v_gen[k] = gen; v_pos[k] = 0; }
+        uint32_t pos = v_pos[k]; const uint32_t len = v->len, step = v->step;
+        int i = 0;
+        for (; i < n && pos < len; i++, pos += step) mix_s[i] += d[pos >> 16];
+        v_pos[k] = pos;
+        if (pos >= len && v->gen == gen) v->data = 0;                       /* (done: free) */
+    }
+    for (int i = 0; i < n; i++) {
+        int32_t s = ENG_MID + (mix_s[i] << 1);                              /* (one voice at full: half the width) */
+        if (s < 8) s = 8; else if (s > ENG_TOP) s = ENG_TOP;
+        out[i] = (uint32_t)s << 16 | (uint32_t)s;
+    }
+}
+
+#define DMA_VCR1    (*(volatile uint32_t *)0xFFFFFFA8)
+#define DMA_DMAOR   (*(volatile uint32_t *)0xFFFFFFB0)
+#define INT_IPRA    (*(volatile uint16_t *)0xFFFFFEE2)
+
+/* the slave's DMA channel 1 interrupt (crt0.s sec_dma_irq): the buffer has been played */
+void sec_dma1_handler(void)
+{
+    (void)SH2_DMA_CHCR1; SH2_DMA_CHCR1 = 0;
+    eng_cur ^= 1;
+    SH2_DMA_SAR1 = (uint32_t)eng_buf[eng_cur]; SH2_DMA_TCR1 = ENG_N; SH2_DMA_CHCR1 = 0x18E5;
+    mix(eng_buf[eng_cur ^ 1], ENG_N);
+}
+
+/* the slave: waits for the master's go (the table read, the preloaded effects copied), then the PWM */
+void secondary(void)
+{
+    while (!*UNC(&sfx_go)) sfx_hold_here();
+    for (int k = 0; k < 2; k++) for (int i = 0; i < ENG_N; i++) eng_buf[k][i] = (uint32_t)ENG_MID << 16 | ENG_MID;
+    MARS_PWM_CTRL = 0; MARS_PWM_CYCLE = ENG_CYCLE; MARS_PWM_CTRL = 0x0185;  /* TM = 1, the DMA request, left and right */
+    for (int s = 1; s <= ENG_MID; s++)                                      /* (up to the middle slowly: no click) */
+        for (int k = 0; k < 6; k++) { for (int w = 0; w < 4000 && (MARS_PWM_MONO & 0x8000); w++) { } MARS_PWM_MONO = (uint16_t)s; }
+    DMA_VCR1 = 66;
+    INT_IPRA = (uint16_t)((INT_IPRA & 0xF0FF) | 0x0500);
+    DMA_DMAOR = 1;
+    eng_cur = 0;
+    SH2_DMA_DAR1 = 0x20004034; SH2_DMA_SAR1 = (uint32_t)eng_buf[0]; SH2_DMA_TCR1 = ENG_N; SH2_DMA_CHCR1 = 0x18E5;
+    __asm__ volatile("ldc %0,sr" : : "r"(0x10));                           /* mask 1, the DMA interrupt is level 5 */
+    for (;;) sfx_hold_here();
+}

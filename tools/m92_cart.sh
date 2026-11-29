@@ -11,7 +11,8 @@
 #   0x800000-     PSRAM chip 1 from CHIP1_BASE = 0 (banks 16-22): its odd words
 # Each word as the core reads it (its little-endian SDRAM word) at its chip's place: the EverDrive's PSRAM gives the
 # file's even byte as the word's high half (Gate of Thunder docs/33), so each pair of bytes is swapped here.
-# VERSION=Vnn (V01), M92_STATUS=0|1 (1). MUSIC_CUE=<the mdplus .cue> (docs/02): its text again as <name>.cue in <out>,
+# SFX=<the effects file> (docs/08, tools/sfx/m92_sfx.py): at cart 0x480000 (banks 9-14, after chip 0's ROMs; the 68000
+# puts them in windows 1-5 and 7). VERSION=Vnn (V01), M92_STATUS=0|1 (1). MUSIC_CUE=<the mdplus .cue> (docs/02): its text again as <name>.cue in <out>,
 # the name MD+ looks for (the tracks it names must be copied beside it). ROOTDIR: the toolchain (/opt/toolchains/sega).
 set -e
 G=$1; SDR=$(readlink -f "$2"); O=$3; REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -21,9 +22,9 @@ mkdir -p "$O"; O=$(readlink -f "$O")
 T=$(mktemp -d); cp -r "$REPO/m92x/." "$T/"; rm -rf "$T/build" "$T"/*.elf "$T"/*.32x "$T"/src-md/*.o "$T"/src-md/*.bin "$T"/src-md/*.elf
 make -C "$T" ROOTDIR="$R" M92_GAME="$G" M92_VER="$V" M92_STATUS="${M92_STATUS:-1}" > "$O/${NAME}_build.log" 2>&1 \
   || { tail -20 "$O/${NAME}_build.log"; exit 1; }
-python3 - "$T/m92x.32x" "$SDR" "$O/$NAME.32X" <<'PYEOF'
+python3 - "$T/m92x.32x" "$SDR" "$O/$NAME.32X" "${SFX:-}" <<'PYEOF'
 import sys
-prog, sdrp, out = sys.argv[1:4]
+prog, sdrp, out, sfx = sys.argv[1:5]
 p = open(prog, 'rb').read(); sdr = open(sdrp, 'rb').read()
 assert p[0x100:0x108] == b'SEGA SSF' and len(p) <= 0x100000, 'the program must fit banks 0-1'
 assert len(sdr) == 0x1000000, 'not a 16 MB .sdr'
@@ -44,6 +45,10 @@ for lo, hi in ((0x000000, 0x100000), (0x400000, 0x800000), (0xC00000, 0xE00000))
         top = max(top, x + 2)
 assert top <= len(f) and top <= 0xE00000, 'past bank 27'
 assert not any(f[len(p):0x100000]), 'the program overlaps chip 0'
+if sfx:
+    x = open(sfx, 'rb').read(); assert x[:4] == b'M9FX' and len(x) <= 0x300000, 'not an effects file, or past bank 14'
+    assert not any(f[0x480000:0x480000 + len(x)]), 'the effects overlap the ROMs'
+    f[0x480000:0x480000 + len(x)] = x; print('the effects: %d bytes at cart 0x480000' % len(x))
 open(out, 'wb').write(f)
 print('%s: %d bytes (%d banks), the program %d bytes, the ROMs to 0x%06X' % (out, len(f), len(f) // 0x80000, len(p), top))
 PYEOF

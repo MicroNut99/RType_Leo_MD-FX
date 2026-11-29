@@ -31,7 +31,7 @@ LDFLAGS  = -T mars_ram.ld -Wl,-Map=$(BUILD)/output.map -nostdlib
 ASFLAGS  = --big --defsym M92_GAME=$(M92_GAME)
 LIBS     = $(LIBPATH) -lc -lgcc -lgcc-Os-4-200 -lnosys
 
-OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/copy.o
+OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/copy.o $(BUILD)/sfx.o
 
 all: $(TARGET).32x
 

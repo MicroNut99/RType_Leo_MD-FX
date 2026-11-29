@@ -187,6 +187,14 @@ do_main:
         move.b  #1,0xA15107         /* set RV */
         move.w  #0x8000,0xA130F0    /* (as Mega Man X's: P on, W off) */
         move.b  #26,0xA130FD        /* window 6 = bank 26 */
+| (docs/08) the sound effects' file at banks 9-14 (cart 0x480000: past PSRAM chip 0's ROMs) in windows 1-5 and 7 - the
+| SH2's 0x02080000-0x022FFFFF and 0x02380000-0x023FFFFF (sfx.c fx_addr)
+        move.b  #9,0xA130F3
+        move.b  #10,0xA130F5
+        move.b  #11,0xA130F7
+        move.b  #12,0xA130F9
+        move.b  #13,0xA130FB
+        move.b  #14,0xA130FF
         move.w  #0,0x341000         /* word 0, the board */
         move.w  #M92_BOARD,0x341002
         move.w  #0,0x341004         /* word 1, the DIP switches (bits 23-16, 15-0) */
@@ -217,7 +225,8 @@ main_loop:
         nop
         bra.b   main_loop
 
-| process request from Master SH2: 0x03rr play track COMM2 + 1 (rr = 1: repeated), 0x04 stop, 0x06 pause / resume
+| process request from Master SH2: 0x03rr play track COMM2 + 1 (rr = 1: repeated), 0x04 stop, 0x06 pause / resume,
+| 0x08 the DIP switches = COMM2
 handle_req:
         cmpi.w  #0x03FF,d0
         bhi.b   0f
@@ -234,8 +243,27 @@ handle_req:
         cmpi.w  #0x0600,d0
         bhs     mdp_pause
 2:
+        cmpi.w  #0x08FF,d0
+        bhi.b   3f
+        cmpi.w  #0x0800,d0
+        bhs     dip_write
+3:
         move.w  #0,0xA15120         /* done (unknown, or no MD+) */
         bra.b   main_loop
+
+| (docs/08) COMM2 = the DIP switches (the menu's LIVES, DIFFICULTY): the load port's word 1, with RV = 1 for a moment
+| (the master waits in SDRAM with its interrupts off, the slave held: main.c md_rv)
+dip_write:
+        move.w  sr,-(sp)
+        move.w  #0x2700,sr
+        move.w  0xA15122,d1
+        move.b  #1,0xA15107         /* set RV */
+        move.w  #0,0x341004
+        move.w  d1,0x341006
+        move.b  #0,0xA15107         /* clear RV */
+        move.w  (sp)+,sr
+        move.w  #0,0xA15120
+        bra     main_loop
 
 | ---------------------------------------------------------------------------------------------- MD+ (Mega Man X docs/15)
 | The Mega EverDrive PRO's MD+ (krikzz's mapper/lib_base/mdp.sv, in map_ssf - this core keeps it unchanged): cart

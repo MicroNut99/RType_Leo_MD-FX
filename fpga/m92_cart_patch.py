@@ -27,7 +27,7 @@ if not plain:
     output [14:0] rgb15,
 
     // the cart's SRAM (m92_sram.sv), and its two other ports: the picture writer's and the console's
-    input [17:0] sram_w_addr, input [15:0] sram_w_data, input sram_w_req, output sram_w_ack,
+    input [17:0] sram_w_addr, input [15:0] sram_w_data, input sram_w_req, output sram_w_ack, input [1:0] sram_w_be,
     input [17:0] sram_c_addr, input sram_c_req, output [15:0] sram_c_data, output sram_c_ack,
     output [17:0] sram_a,
     output [15:0] sram_dq_o,
@@ -83,7 +83,7 @@ if not plain: rep('''eeprom_28C64 eeprom(''', '''m92_sram cart_sram(
     .buf_din(bufram_data),
     .buf_q(bufram_q),
     .buf_live(dma_busy | buffer_memrq),
-    .w_addr(sram_w_addr), .w_data(sram_w_data), .w_req(sram_w_req), .w_ack(sram_w_ack),
+    .w_addr(sram_w_addr), .w_data(sram_w_data), .w_req(sram_w_req), .w_ack(sram_w_ack), .w_be(sram_w_be),
     .c_addr(sram_c_addr), .c_req(sram_c_req), .c_data(sram_c_data), .c_ack(sram_c_ack),
     .sram_a(sram_a),
     .sram_dq_o(sram_dq_o),

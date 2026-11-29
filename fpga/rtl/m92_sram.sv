@@ -28,6 +28,7 @@ module m92_sram #(
     input buf_live,                      // GA21 copying, or the CPU at the buffer: otherwise nobody reads buf_q
 
     input [17:0] w_addr, input [15:0] w_data, input w_req, output w_ack,    // w_ack: taken this clock
+    input [1:0] w_be,                    // (docs/08) the writer's byte enables {UB, LB}: 2'b11 the picture, a poke one byte
     input [17:0] c_addr, input c_req, output reg [15:0] c_data, output reg c_ack,
 
     output reg [17:0] sram_a,
@@ -164,7 +165,8 @@ always_ff @(posedge clk) begin
             // a free clock: the console's read, else the writer's word
             if (c_req && !c_busy) begin sram_a <= c_addr; sram_be_n <= 2'b00; f_con <= 1'b1; c_busy <= 1'b1; end
             else if (w_req) begin
-                sram_a <= w_addr; sram_we_n <= 1'b0; sram_dq_oe <= 1'b1; sram_dq_o <= w_data; sram_be_n <= 2'b00;
+                sram_a <= w_addr; sram_we_n <= 1'b0; sram_dq_oe <= 1'b1; sram_dq_o <= w_data; sram_be_n <= ~w_be;
+                if (w_addr[17:15] == 3'd0) w_cpu_a <= 15'h7fff;   // (a poke into the CPU's RAM: its held word read again)
             end
         end
         if (!c_req) c_busy <= 1'b0;
