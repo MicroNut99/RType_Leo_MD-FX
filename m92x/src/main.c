@@ -165,7 +165,13 @@ static void flip(void)                                              /* show the 
        each, it is an even 30 a second */
     if (smooth == 1 || (smooth == 2 && smooth_auto)) while (gTicks - flip_t < 1) { }
     const uint32_t f0 = flip_t;
+    /* (docs/15) the swap asked for during the picture, never in a blank: a swap asked for in a blank takes effect in that
+       blank, whose interrupt has already come, so the wait below lasted a whole field and the new picture was shown
+       one field in the old colours - on the console one picture in two in Gun Force II's play (V07's videos). Asked
+       for during the picture, it happens at the next blank's start with that blank's interrupt: the colours are
+       written in the same blank */
     const uint16_t cur = MARS_VDP_FBCTL & MARS_VDP_FS;
+    while (MARS_VDP_FBCTL & MARS_VDP_VBLK) { }
     const uint32_t t0 = gTicks;
     MARS_VDP_FBCTL = (uint16_t)(cur ^ 1);
     while ((MARS_VDP_FBCTL & MARS_VDP_FS) == cur) { }
