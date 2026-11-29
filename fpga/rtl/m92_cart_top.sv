@@ -25,7 +25,9 @@ module m92_cart_top (
     input [15:0] sram_dq_i,
 
     output [22:0] ps0_addr, output ps0_oe, input [15:0] ps0_dato,
-    output [22:0] ps1_addr, output ps1_oe, input [15:0] ps1_dato
+    output [22:0] ps1_addr, output ps1_oe, input [15:0] ps1_dato,
+    input [1:0] ps_steal,                // the 68000 or an SH2 reading chip c through krikzz's mapper (map_m92.sv)
+    output [1:0] ps_grant                // ... and the chip's pins are the mapper's (two clocks later, until it is done)
 );
 
 wire [24:0] bg_a, sp_a, cpu_a;
@@ -73,6 +75,7 @@ m92_psram roms(
     .cpu_addr(cpu_a), .cpu_req(cpu_req), .cpu_dout(cpu_d), .cpu_rdy(cpu_rdy),
     .ps0_addr(ps0_addr), .ps0_oe(ps0_oe), .ps0_dato(ps0_dato),
     .ps1_addr(ps1_addr), .ps1_oe(ps1_oe), .ps1_dato(ps1_dato),
+    .steal(ps_steal), .grant(ps_grant),
     .st_wait(), .st_wmax(), .st_n()
 );
 

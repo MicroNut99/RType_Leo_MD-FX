@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
 
     Verilated::commandArgs(argc, argv);
     Vm92_cart_top* t = new Vm92_cart_top;
-    t->reset = 1;
+    t->reset = 1; t->ps_steal = 0;
     t->bus_addr = 0; t->bus_ce = 0; t->bus_oe = 0; t->bus_we = 0; t->bus_data = 0;
     long clk = 0; int frame = 0; bool pvb = false, phb = false;
     std::vector<uint32_t> img(320 * 256); int x = 0, y = 0;
@@ -74,6 +74,8 @@ int main(int argc, char** argv) {
     std::map<int, std::vector<uint16_t>> crop;      // the core's picture n, 224 lines from 8, BGR555
     std::vector<uint16_t> cur(320 * 240);
     // the console's state: 0 idle, 1 reading the registers, 2 locked, reading a picture
+    int steal_n = getenv("TB_STEAL") ? atoi(getenv("TB_STEAL")) : 0; int stl_left[2] = {0, 0}; long n_steal = 0;
+    uint32_t q_bg = 0, q_sp = 0, q_cpu = 0; long n_chk = 0, n_badrom = 0;
     int c_front_locked = 0; long fixed_pics = 0;
     int cs = 0; int c_front = -1, c_frame = 0, c_n = 0; std::vector<uint16_t> c_buf; long checked = 0, bad_pics = 0, bad_px = 0, cut_pics = 0; int last_checked = -1;
     while (frame < frames) {
@@ -85,12 +87,31 @@ int main(int argc, char** argv) {
             if (!t->sram_we_n) { uint16_t m = (t->sram_be_n & 1 ? 0 : 0x00ff) | (t->sram_be_n & 2 ? 0 : 0xff00); sram[a] = (sram[a] & ~m) | (t->sram_dq_o & m); }
             t->sram_dq_i = sram[a];
         }
+        // TB_STEAL=n: about one clock in n the mapper takes a chip for 12-40 clocks (the 68000's or an SH2's cart read):
+        // its own address on the pins, garbage for the core
+        if (steal_n) {
+            for (int c = 0; c < 2; c++) {
+                if (stl_left[c]) { if (--stl_left[c] == 0) t->ps_steal &= ~(1 << c); }
+                else if ((rand() % steal_n) == 0) { stl_left[c] = 12 + rand() % 29; t->ps_steal |= 1 << c; n_steal++; }
+            }
+        }
         // PSRAM
         for (int c = 0; c < 2; c++) {
             uint32_t a = (c ? t->ps1_addr : t->ps0_addr) & 0x7ffffe;
+            if ((t->ps_grant >> c) & 1) a = 0x7f0000 + (rand() & 0xfffe);       // the mapper's address (once granted)
             if (a != pa[c]) { pa[c] = a; pa_t[c] = clk; }
             uint16_t d = (clk - pa_t[c] >= PS_T - 1) ? chip[c][a >> 1] : 0xdead;
+            if ((t->ps_grant >> c) & 1) d = rand();
             if (c) t->ps1_dato = d; else t->ps0_dato = d;
+        }
+        // every ROM answer checked against the image (the requests' addresses kept as the core makes them)
+        {
+            auto& T = t->rootp->vlSymsp->TOP__m92_cart_top;
+            if (T.bg_req) q_bg = T.bg_a; if (T.sp_req) q_sp = T.sp_a; if (T.cpu_req) q_cpu = T.cpu_a;
+            auto w = [&](uint32_t a) { return (uint64_t)(sdr[a] | (sdr[a + 1] << 8)); };
+            if (T.bg_rdy) { uint64_t e = w(q_bg) | (w(q_bg + 2) << 16); n_chk++; if ((uint32_t)T.bg_d != (uint32_t)e) n_badrom++; }
+            if (T.sp_rdy) { uint64_t e = w(q_sp) | (w(q_sp + 2) << 16) | (w(q_sp + 4) << 32) | (w(q_sp + 6) << 48); n_chk++; if (T.sp_d != e) n_badrom++; }
+            if (T.cpu_rdy) { uint64_t e = w(q_cpu) | (w(q_cpu + 2) << 16) | (w(q_cpu + 4) << 32) | (w(q_cpu + 6) << 48); n_chk++; if (T.cpu_d != e) n_badrom++; }
         }
         // TB_CACHE=1: how often a direct-mapped cache of 256 / 512 / 1024 entries would hold the tile and sprite reads
         if (cache_on) {
@@ -233,6 +254,7 @@ int main(int argc, char** argv) {
     fprintf(stderr, "the core: started %d, pictures %d; the console checked %ld pictures through the window: %ld wrong (%ld pixels), %ld flagged cut (the last good one shown), %ld in the fixed palette\n", (int)t->on, pics_core, checked, bad_pics, bad_px, cut_pics, fixed_pics);
     if (cache_on) for (int i = 0; i < 2; i++) fprintf(stderr, "cache (%s): %ld reads; hits with 256 / 512 / 1024 entries: %.1f / %.1f / %.1f %%\n", i ? "sprites" : "tiles", cn_[i],
         100.0 * chit[i][0] / (cn_[i] ? cn_[i] : 1), 100.0 * chit[i][1] / (cn_[i] ? cn_[i] : 1), 100.0 * chit[i][2] / (cn_[i] ? cn_[i] : 1));
+    fprintf(stderr, "ROM answers checked against the image: %ld, wrong %ld; the mapper took a chip %ld times (%u words read again)\n", n_chk, n_badrom, n_steal, P.st_steals);
     fprintf(stderr, "%d frames, %ld clocks\n", frame, clk);
     delete t; return 0;
 }

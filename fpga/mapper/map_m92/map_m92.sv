@@ -53,6 +53,12 @@ module map_m92(
 
 	// ---- the core
 	wire [15:0] w_do; wire w_ours, w_armed, w_on;
+	wire [1:0] gr;
+	// the 68000 or an SH2 reading the cart's ROM (not the window): the chip's pins are the mapper's from two clocks of
+	// 40 MHz on (gr: 50 ns), the core reads its word again (m92_psram.sv). Their code is in RAM once the core runs (docs/07): this is the interrupts'
+	// jump table, MD+'s registers and the like - a few reads a frame.
+	wire sys0 = mout_ssf.rom0.oe | mout_ssf.rom0.we_lo | mout_ssf.rom0.we_hi;
+	wire sys1 = (mout_ssf.rom1.oe | mout_ssf.rom1.we_lo | mout_ssf.rom1.we_hi) & !w_ours;
 	wire [17:0] sr_a; wire [15:0] sr_dq; wire sr_oe_d, sr_we_n; wire [1:0] sr_be_n;
 	wire [22:0] p0_a, p1_a; wire p0_oe, p1_oe;
 	m92_cart_top m92(
@@ -62,8 +68,10 @@ module map_m92(
 		.ce_pix(), .R(), .G(), .B(), .HSync(), .VSync(), .HBlank(), .VBlank(), .snd_cmd(), .snd_wr(),
 		.sram_a(sr_a), .sram_dq_o(sr_dq), .sram_dq_oe(sr_oe_d), .sram_we_n(sr_we_n), .sram_be_n(sr_be_n), .sram_dq_i(mai.sram_do),
 		.ps0_addr(p0_a), .ps0_oe(p0_oe), .ps0_dato(mai.rom0_do),
-		.ps1_addr(p1_a), .ps1_oe(p1_oe), .ps1_dato(mai.rom1_do)
+		.ps1_addr(p1_a), .ps1_oe(p1_oe), .ps1_dato(mai.rom1_do),
+		.ps_steal({sys1, sys0}), .ps_grant(gr)
 	);
+
 
 	MemCtrl c_rom0, c_rom1, c_sram;
 	always_comb begin
@@ -77,8 +85,8 @@ module map_m92(
 		mout = mout_ssf;
 		if (w_ours) mout.map_do = w_do;
 		if (w_on) begin
-			mout.rom0 = c_rom0;
-			mout.rom1 = c_rom1;
+			mout.rom0 = gr[0] ? mout_ssf.rom0 : c_rom0;
+			mout.rom1 = gr[1] ? mout_ssf.rom1 : c_rom1;
 			mout.sram = c_sram;
 		end
 	end

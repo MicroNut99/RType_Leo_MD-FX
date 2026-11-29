@@ -31,6 +31,10 @@ module m92_psram #(
     // the chips (byte addresses; reads only - the image is loaded before the core starts)
     output reg [22:0] ps0_addr, output reg ps0_oe, input [15:0] ps0_dato,
     output reg [22:0] ps1_addr, output reg ps1_oe, input [15:0] ps1_dato,
+    // the 68000 or an SH2 reading the cart's ROM in chip c through krikzz's mapper: asynchronous. Two clocks later the
+    // chip's pins are the mapper's (grant, map_m92.sv's mux) until it is done; a word being read then is read again.
+    input [1:0] steal,
+    output [1:0] grant,
 
     output reg [31:0] st_wait [3] /*verilator public*/,   // clocks from request to ready, summed (bg, sprite, cpu)
     output reg [15:0] st_wmax [3] /*verilator public*/,
@@ -78,13 +82,19 @@ function [2:0] next_job(input int c);       // {valid, channel}
     end
 endfunction
 
+// the steal, into this clock: grant from the second sample (a word the chip was reading then is dropped, read again)
+reg [1:0] st_s1, st_s2;
+always_ff @(posedge clk) begin st_s1 <= steal; st_s2 <= st_s1; end
+assign grant = st_s2;
+reg [31:0] st_steals /*verilator public*/;
+
 integer i, c;
 always_ff @(posedge clk) begin
     bg_rdy <= 1'b0; sp_rdy <= 1'b0; cpu_rdy <= 1'b0;
     if (reset) begin
         for (i = 0; i < 3; i = i + 1) begin r_v[i] <= 1'b0; st_wait[i] <= 0; st_wmax[i] <= 0; st_n[i] <= 0; end
         for (i = 0; i < 2; i = i + 1) c_busy[i] <= 1'b0;
-        ps0_oe <= 1'b0; ps1_oe <= 1'b0;
+        ps0_oe <= 1'b0; ps1_oe <= 1'b0; st_steals <= 0;
     end else begin
         // new requests (a channel never has two at once)
         if (bg_req)  begin r_v[0] <= 1'b1; r_a[0] <= bg_addr;  r_done0[0] <= 0; r_done1[0] <= 0; r_t[0] <= 0; end
@@ -96,7 +106,11 @@ always_ff @(posedge clk) begin
         for (c = 0; c < 2; c = c + 1) begin
             if (c_busy[c]) begin
                 c_cnt[c] <= c_cnt[c] + 4'd1;
-                if (c_cnt[c] == PS_LAT - 4'd1) begin
+                if (st_s1[c] && c_cnt[c] != PS_LAT - 4'd1) begin
+                    // the mapper takes the pins at the next edge: this word again once it is done (not counted)
+                    c_busy[c] <= 1'b0; st_steals <= st_steals + 1;
+                    if (c == 0) ps0_oe <= 1'b0; else ps1_oe <= 1'b0;
+                end else if (c_cnt[c] == PS_LAT - 4'd1) begin
                     // the word is on the pins: word index in the request = 2 x k + c
                     r_w[c_ch[c]][{c_k[c], c[0]}] <= c == 0 ? ps0_dato : ps1_dato;
                     if (c == 0) r_done0[c_ch[c]] <= r_done0[c_ch[c]] + 2'd1; else r_done1[c_ch[c]] <= r_done1[c_ch[c]] + 2'd1;
@@ -106,7 +120,7 @@ always_ff @(posedge clk) begin
             end else begin : pick_job
                 reg [2:0] j; reg [24:0] a; reg kk; reg [22:0] off;
                 j = next_job(c);
-                if (j[2]) begin
+                if (j[2] && !st_s1[c] && !st_s2[c]) begin
                     a = r_a[j[1:0]];
                     kk = (c == 0 ? r_done0[j[1:0]] : r_done1[j[1:0]]) != 0;
                     // word (2k + c) of the request: core word a/2 + 2k + c lives in chip c at pack(a) + 2k bytes
