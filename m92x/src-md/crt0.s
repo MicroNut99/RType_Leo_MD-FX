@@ -86,7 +86,7 @@ init_hardware:
 
 | init MD VDP
         move.w  #0x8004,(a0) /* reg. 0 - Disable HBL INT */
-        move.w  #0x8174,(a0) /* reg. 1 - Enable display, VBL INT, DMA + 28 VCell size */
+        move.w  #0x8164,(a0) /* reg. 1 - Enable display, DMA + 28 VCell size; no VBL INT (docs/14: the loop polls) */
         move.w  #0x8230,(a0) /* reg. 2 - Plane A =$30*$400=$C000 */
         move.w  #0x832C,(a0) /* reg. 3 - Window  =$2C*$400=$B000 */
         move.w  #0x8407,(a0) /* reg. 4 - Plane B =$7*$2000=$E000 */
@@ -120,8 +120,10 @@ init_hardware:
         cmp.l   #0x535F4F4B,0xA15124    /* S_OK */
         bne.b   1b                      /* wait for slave ok */
 
-        move.l  #vert_blank,vblank  /* set vertical blank interrupt handler */
-        move.w  #0x2000,sr          /* enable interrupts */
+| (docs/14) no interrupts, ever: with RV = 0 the 32X sends every 68000 interrupt through the cart's jump table
+| (0x880200) and handler (0x8808C0) - bank 0, PSRAM the core owns once it runs. On the console (V07, both games) the
+| 68000 crashed during the menu and reset the 32X over and over: the loop below reads the pads by the VDP's blank flag
+        move.w  #0x2700,sr
         rts
 
 
@@ -233,14 +235,32 @@ do_main:
         move.l  #0,0xA15120         /* let Master SH2 run */
 
 main_loop:
+        move.w  #0x6800,0xA1512E    /* (docs/14) COMM14: the 68000's crumb - 0x6800 idle, 0x68cc a command */
+main_poll:
+        bsr     vb_poll
         move.w  0xA15120,d0         /* get COMM0 */
         bne.b   handle_req
-        nop
-        bra.b   main_loop
+        bra.b   main_poll
+
+| (docs/14) the pads once a blank, by the VDP's status (VB, bit 3), not by its interrupt
+vb_poll:
+        move.w  0xC00004,d1
+        btst    #3,d1
+        beq.b   1f
+        tst.b   vb_in
+        bne.b   2f
+        move.b  #1,vb_in
+        bra     pads
+1:      move.b  #0,vb_in
+2:      rts
 
 | process request from Master SH2: 0x03rr play track COMM2 + 1 (rr = 1: repeated), 0x04 stop, 0x06 pause / resume,
 | 0x08 the DIP switches = COMM2, 0x09 an MD+ command, 0x0A / 0x0B / 0x0C the save (docs/11)
 handle_req:
+        move.w  d0,d1
+        lsr.w   #8,d1
+        ori.w   #0x6800,d1
+        move.w  d1,0xA1512E         /* (docs/14) the crumb: the command */
         cmpi.w  #0x0A00,d0          /* (docs/11: before the ranges below, which end in "unknown" above them) */
         beq     sav_get
         cmpi.w  #0x0B00,d0
@@ -272,7 +292,7 @@ handle_req:
         bhs     mdp_raw
 3:
         move.w  #0,0xA15120         /* done (unknown, or no MD+) */
-        bra.b   main_loop
+        bra     main_loop
 
 | (docs/08) COMM2 = the DIP switches (the menu's LIVES, DIFFICULTY): the load port's word 1, with RV = 1 for a moment
 | (the master waits in SDRAM with its interrupts off, the slave held: main.c md_rv)
@@ -310,6 +330,7 @@ sav_put:
         bra     main_loop
 
 sav_commit:
+        move.w  #0x685C,0xA1512E
         move.w  sr,-(sp)
         move.w  #0x2700,sr
         move.b  #1,0xA15107         /* set RV */
@@ -335,6 +356,7 @@ sav_commit:
 | the .32X on the SD card. The cart's words are seen at 0x000000 only with RV = 1: the master SH2 waits in SDRAM
 | meanwhile with its interrupts off (main.c md_rv) - with RV = 1 the EverDrive answers an SH2's cart read with garbage.
 mdp_send:
+        move.w  #0x6850,0xA1512E
         move.w  sr,-(sp)
         move.l  d2,-(sp)
         move.w  #30,d2
@@ -412,9 +434,8 @@ mdp_raw:
 9:      move.w  #0,0xA15120
         bra     main_loop
 
-vert_blank:
-        move.l  d1,-(sp)
-        move.l  d2,-(sp)
+pads:                               /* (docs/14: called from vb_poll; was the blank interrupt's handler) */
+        movem.l d0-d2/a0,-(sp)
 
         /* read controllers */
         move.w  0xA15128,d0
@@ -435,11 +456,8 @@ vert_blank:
 1:
 
 2:
-        move.l  (sp)+,d2
-        move.l  (sp)+,d1
-        movea.l (sp)+,a0
-        move.l  (sp)+,d0
-        rte
+        movem.l (sp)+,d0-d2/a0
+        rts
 
 | get current pad value
 | entry: a0 = pad control port
@@ -496,6 +514,8 @@ mdp_ok:
 mdp_last:
         dc.w    0
 mdp_paused:
+        dc.w    0
+vb_in:
         dc.w    0
 | (docs/11) bank 31's first 256 odd bytes: the save record (main.c)
         .global sav_buf

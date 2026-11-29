@@ -51,9 +51,9 @@ static void sfx_hold_here(void)
     uint32_t sr;
     __asm__ volatile("stc sr,%0" : "=r"(sr));
     __asm__ volatile("ldc %0,sr" : : "r"(0xF0));
-    *UNC(&sfx_held) = 1;
+    *UNC(&sfx_held) = 1; ((volatile uint32_t *)0x2603A000)[4] = 0x5101;   /* (docs/14: the slave's crumb, main.c CRUMB) */
     while (*UNC(&sfx_hold)) { }
-    *UNC(&sfx_held) = 0;
+    *UNC(&sfx_held) = 0; ((volatile uint32_t *)0x2603A000)[4] = 0x5100;
     __asm__ volatile("ldc %0,sr" : : "r"(sr));
 }
 int sfx_count, sfx_pre_n; uint32_t sfx_started, sfx_cart;
@@ -151,7 +151,9 @@ void sec_dma1_handler(void)
     (void)SH2_DMA_CHCR1; SH2_DMA_CHCR1 = 0;
     eng_cur ^= 1;
     SH2_DMA_SAR1 = (uint32_t)eng_buf[eng_cur]; SH2_DMA_TCR1 = ENG_N; SH2_DMA_CHCR1 = 0x18E5;
+    ((volatile uint32_t *)0x2603A000)[4] = 0x5102;                       /* (docs/14: mixing) */
     mix(eng_buf[eng_cur ^ 1], ENG_N);
+    ((volatile uint32_t *)0x2603A000)[4] = 0x5100;
 }
 
 /* the slave: waits for the master's go (the table read, the preloaded effects copied), then the PWM */

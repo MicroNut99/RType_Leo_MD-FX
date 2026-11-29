@@ -39,6 +39,11 @@
 #endif
 
 volatile uint32_t gTicks = 0;
+/* (docs/14) breadcrumbs that outlive a reset: SDRAM past the program's end (0x06038A70) and below the master's stack,
+   not cleared by crt0 (it clears .bss only). [0] 'CRMB', [1] starts seen, [2] the master's last step, [3] the 68000's
+   (COMM14, copied each blank), [4] the slave's, [5] the blank of the master's last step. The next start shows them. */
+#define CRUMB ((volatile uint32_t *)0x2603A000)
+static inline void crumb(uint32_t v) { CRUMB[2] = v; CRUMB[5] = gTicks; }
 volatile unsigned mars_pwdt_ovf_count = 0;
 volatile unsigned mars_swdt_ovf_count = 0;
 
@@ -134,6 +139,7 @@ static void cheats_poke(void);
 void pri_vbi_handler(void)                                          /* the master's vertical blank */
 {
     gTicks++;
+    CRUMB[3] = (uint16_t)MARS_SYS_COMM14;
     if (pad_on) pad_send();
     if (pad_on && !menu_open) cheats_poke();                        /* (docs/10: at every blank, as MiSTer's every frame) */
 }
@@ -281,10 +287,13 @@ static void __attribute__((noinline)) md_rv(uint16_t c, uint16_t a)
     uint32_t sr;
     __asm__ volatile("stc sr,%0" : "=r"(sr));
     __asm__ volatile("ldc %0,sr" : : "r"(0xF0));
+    crumb(0x2000u | (c >> 8));
     *UNCV(&sfx_hold) = 1;                                           /* (the slave reads effects from the cart: held) */
     for (uint32_t n = 0; sfx_count && !*UNCV(&sfx_held) && n < 4000000u; n++) { }
+    crumb(0x2100u | (c >> 8) | (*UNCV(&sfx_held) ? 0 : 0x80));        /* (0x80: the slave did not stop) */
     MARS_SYS_COMM2 = (short)a; MARS_SYS_COMM0 = (short)c;
     for (uint32_t n = 0; MARS_SYS_COMM0 && n < 4000000u; n++) { }
+    crumb(0x2200u | (c >> 8) | (MARS_SYS_COMM0 ? 0x80 : 0));          /* (0x80: the 68000 did not answer) */
     *UNCV(&sfx_hold) = 0;
     __asm__ volatile("ldc %0,sr" : : "r"(sr));
 }
@@ -505,6 +514,7 @@ static void sav_write(void)                                         /* (the opti
     sav_opts_get(sav + SAV_OPT);
     if (hs_state == 1) { for (int i = 0; i < HS_N; i++) sav[SAV_HS + i] = hs_last[i]; sav[5] |= 1; }
     sav[254] = sav_sum(); sav[255] = (uint8_t)~sav[254];
+    crumb(0x4000);
     for (int i = 0; i < 256; i++) md_cmd(0x0B00, (uint16_t)(i << 8 | sav[i]));
     md_rv(0x0C00, 0);
     sav_ok = 1; sav_n++;
@@ -629,7 +639,7 @@ static void mus_pause(void);
 static uint16_t *last_p;
 static void menu(void)
 {
-    menu_open = 1;
+    menu_open = 1; crumb(0x1000);
     const uint32_t menu_t0 = gTicks;                                /* (docs/13: the intro's clock stops with the music) */
     if (fit8) (void)M_R(R_PAUSE);
     mus_pause(); sfx_stop_all();
@@ -640,7 +650,9 @@ static void menu(void)
     credits_page = 0;
     (void)menu_pad();
     { uint32_t t = gTicks; while (gTicks - t < 2) { } (void)menu_pad(); }
+    crumb(0x1001);
     menu_draw(sel);
+    crumb(0x1002);
     for (;;) {
         { uint32_t t = gTicks; while (gTicks == t) { } }
         const uint16_t hit = menu_pad();
@@ -673,6 +685,7 @@ static void menu(void)
     }
     while (pad_md & (SEGA_CTRL_START | SEGA_CTRL_A | SEGA_CTRL_B) && (pad_md & SEGA_CTRL_TYPE) != SEGA_CTRL_NONE) { }
     st_hold[0] = 1000; st_seq[0] = 0;                               /* (not again until Start is let go) */
+    crumb(0x1003);
     if (dip_word() != dip_sent) { while (MARS_SYS_COMM0) { } md_rv(0x0800, dip_word()); dip_sent = dip_word(); }
     menu_req = 0;
     sav_opts_get(o1);
@@ -685,7 +698,7 @@ static void menu(void)
     } else mus_pause();
     if (loop_at) loop_at = (loop_at + (gTicks - menu_t0)) | 1;
     if (fit8) (void)M_R(R_RUN);
-    menu_open = 0;
+    menu_open = 0; crumb(0x1004);
 }
 
 static uint16_t pal[256] __attribute__((aligned(16)));
@@ -696,7 +709,17 @@ int main(void)
     mdp_on = (uint16_t)MARS_SYS_COMM12 == 0x4D50;
     MARS_VDP_DISPMODE = MARS_224_LINES | MARS_VDP_MODE_256 | 0x80;  /* (PRI: the 32X in front of the Genesis' planes) */
     cram_text();
-    message("STARTING THE CORE", 0, 0);
+    {   /* (docs/14) the last run's breadcrumbs: where each CPU was when it stopped - a photograph of this line */
+        char cb[48], *q = cb; cb[0] = 0;
+        if (CRUMB[0] == 0x43524D42u) {
+            CRUMB[1]++;
+            q = strs(q, "LAST "); q = decs(q, CRUMB[1]); q = strs(q, " M"); q = hexs(q, CRUMB[2], 4);
+            q = strs(q, " K"); q = hexs(q, CRUMB[3], 4); q = strs(q, " S"); q = hexs(q, CRUMB[4], 4);
+            q = strs(q, " T"); q = decs(q, CRUMB[5]);
+        } else { CRUMB[0] = 0x43524D42u; CRUMB[1] = 0; }
+        CRUMB[2] = 0x0001; CRUMB[3] = 0; CRUMB[4] = 0; CRUMB[5] = 0;
+        message("STARTING THE CORE", cb[0] ? cb : 0, 0);
+    }
     uint16_t id = 0;
     for (int n = 0; n < 1000 && (id = M_R(R_ID)) != M92_ID; n++) { }
     if (id != M92_ID) {
@@ -730,13 +753,14 @@ int main(void)
         uint32_t t_wait = gTicks, t_page = 0;
         for (;;) {
             if (menu_req) { menu(); t_wait = gTicks; t_page = 0; frames_s0 = M_R(R_FRAMES); t_sec = gTicks; shown = 0; late_at = late; copy_max_s = 0; }
-            mus_step();
-            hs_step();
+            crumb(0x3000); mus_step();
+            crumb(0x3001); hs_step();
+            crumb(0x3002);
             ff = M_R(R_FRONT_FRAME); fr = M_R(R_FRONT);
             if (fr != 3 && ff != last) break;
             if (gTicks - t_wait >= 120 && (!t_page || gTicks - t_page >= 60)) { stall_page(gTicks - t_wait, last); t_page = gTicks; }
         }
-        (void)M_R(R_LOCK(fr));
+        crumb(0x3010); (void)M_R(R_LOCK(fr));
         /* a picture published between the read of the front and the lock taking: the writer chose its next buffer with
            the old lock - it may be this one (Mega Man X docs/14). Again. */
         if (M_R(R_FRONT_FRAME) != ff) { late++; continue; }
@@ -804,7 +828,7 @@ int main(void)
             if (packed) { fb_box(status == 2 ? 207 : 216, status == 2 ? 17 : 8); if (status == 2) text(4, 207, b2, 255); text(4, 216, b, 255); }
             else { const int w1 = rle_text(0, 216, b, n16 << 3, 255); if (status == 2) (void)rle_text(1, 207, b2, (n16 << 3) + w1, 255); }
         }
-        flip();
+        crumb(0x3020); flip(); crumb(0x3021);
         {   /* the new picture's colours in its first blank (0 black; 255 white for the status line unless used) */
             volatile uint16_t *cram = (volatile uint16_t *)&MARS_CRAM;
             while (!(MARS_VDP_FBCTL & MARS_VDP_PEN)) { }
