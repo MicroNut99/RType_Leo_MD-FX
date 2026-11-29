@@ -95,12 +95,26 @@ GA22 against fit 10's):
 
 **What the drop counter missed**: it counted only the columns in flight when a line ended, not the ones the scanner
 had not reached (it waits for the fetcher). R-Type Leo with the cache draws **204,463 more columns** in the same 1,500
-frames: fit 9 left about **7.8 %** of R-Type Leo's sprite columns undrawn, not 0.13 % (docs/06's figure was this
-counter's). Gun Force II's counts agree with and without (it had none to lose: its repeats are a frame apart, past
-256 columns, so its cache rarely hits; R-Type Leo's sprites repeat within lines and between neighbours). "0 wrong"
-above is the window against the core's own picture: it says nothing of the sprites. The check of the sprites against
-MiSTer's GA22 as it is (`build.sh` default, the docs/04 bench, frame hashes; the cart's GA22 with `TB_PSRAM` timing,
-with and without the cache): __REF__
+frames - fit 9 drew ~7.8 % fewer than MiSTer's GA22 (2,631,683 reads in the reference run below), not 0.13 % fewer
+(docs/06's figure was this counter's). Gun Force II's counts agree with and without (none to lose: its repeats are a
+frame apart, past 256 columns, so its cache rarely hits; R-Type Leo's sprites repeat within lines and between
+neighbours). "0 wrong" above is the window against the core's own picture: it says nothing of the sprites.
+
+**Against MiSTer's core as it is** (the docs/04 bench, `tb.cpp`: a hash a frame; the reference build, then the cart's
+GA22 with and without the cache; R-Type Leo, the same scripted play, 1,500 frames):
+
+| Build, timing | Frames different from MiSTer's |
+|---|---|
+| the cache, MiSTer's SDRAM timing | **0** - the cache's data is right |
+| the cache, the cart's PSRAM (`TB_PSRAM=21`: 175 ns a word) | 107 |
+| no cache (fit 9's GA22), the same PSRAM | **the same 107** |
+
+The 107 are the start-up screens - frames 276-291 (the RAM test's noise, which depends on timing: looked at), 376, 495,
+514-601 - and frame 703, 10 pixels of one line of the title's logo as it appears; **the play (frames 704-1,500) is equal
+to MiSTer's in every frame, with or without the cache**. So the ~7.8 % of columns fit 9 does not draw change nothing
+on screen in this run (sprites parked off the visible lines, inferred), and the cache changes no picture here. It is
+kept for fit 10: it makes the count MiSTer's, which matters only where a visible line has more columns than ~94 (busier
+moments than these 13 s of Area 1); `--nocache` makes fit 10 without it if the fit's timing needs the room.
 
 ## 4. ares (MicroNut99/ares_android, the `m92` model)
 

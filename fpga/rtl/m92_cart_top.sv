@@ -57,6 +57,8 @@ assign pw_ack = w_ack & ~poke_req;
 wire poke_ack = w_ack & poke_req;
 wire core_rst_n = rs[3];
 
+wire [15:0] dg_cols, dg_hits, dg_short;   // (fit 10, docs/11) GA22's counts for the window's registers 10-12
+
 m92 core(
     .clk_sys(clk_sys), .clk_ram(clk_sys),
     .reset_n(core_rst_n), .ce_pix(ce_pix), .board_cfg(board_cfg_t'(cfg_board)), .z80_reset_n(1'b1),
@@ -78,7 +80,8 @@ m92 core(
     .sram_w_addr(w_addr), .sram_w_data(w_data), .sram_w_req(w_req), .sram_w_ack(w_ack), .sram_w_be(w_be),
     .sram_c_addr(c_addr), .sram_c_req(c_req), .sram_c_data(c_data), .sram_c_ack(c_ack),
     .sram_a(sram_a), .sram_dq_o(sram_dq_o), .sram_dq_oe(sram_dq_oe), .sram_we_n(sram_we_n), .sram_be_n(sram_be_n),
-    .sram_dq_i(sram_dq_i)
+    .sram_dq_i(sram_dq_i),
+    .dg_cols(dg_cols), .dg_hits(dg_hits), .dg_short(dg_short)
 );
 
 m92_psram roms(
@@ -111,7 +114,8 @@ m92_window window(
     .lock(lock), .front(front), .front_frame(front_frame), .frames(frames), .lost(lost),
     .snd_cmd(snd_cmd), .snd_wr(snd_wr & ~snd_p),
     .base0(B0), .base1(B1), .base2(B2),
-    .c_addr(c_addr), .c_req(c_req), .c_data(c_data), .c_ack(c_ack)
+    .c_addr(c_addr), .c_req(c_req), .c_data(c_data), .c_ack(c_ack),
+    .dg_cols(dg_cols), .dg_hits(dg_hits), .dg_short(dg_short)
 );
 
 endmodule

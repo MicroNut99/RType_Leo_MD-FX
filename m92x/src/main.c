@@ -53,6 +53,7 @@ volatile unsigned mars_swdt_ovf_count = 0;
 #define R_ID        0x40008u
 #define R_LOST      0x4000Au
 #define R_VER       0x4000Cu
+#define R_DG(k)     (0x40014u + 2u * (k))                              /* (fit 10, docs/12) GA22: columns drawn, from the cache, lines short */
 #define R_STATE     0x4000Eu                                        /* bit 0 the core runs, bit 1 armed */
 #define R_START     0x40080u
 #define R_LOCK(b)   (0x40100u + ((uint32_t)(b) << 1))
@@ -148,19 +149,23 @@ static uint16_t want_mode = MARS_VDP_MODE_256, cur_mode = MARS_VDP_MODE_256;
 #define C_YEL   254
 #define C_GREY  253
 static int primed = 1;                                              /* (the menu's COPY: each cache line primed, or plain) */
-static int smooth;                                                  /* (docs/09, the menu's SMOOTH: each picture 2 blanks) */
-static uint32_t flip_t;
+static int smooth;                                                  /* (docs/09, the menu's SMOOTH: 0 off, 1 each picture 2 blanks,
+                                                                       2 AUTO - docs/12: 2 blanks only while the copies are too long for 1) */
+static int smooth_auto;                                             /* (AUTO's choice for this second) */
+static uint32_t flip_t, held[3];                                    /* (docs/12) pictures held 1, 2, 3+ blanks this second */
 static void flip(void)                                              /* show the other buffer at the next blank */
 {
     /* SMOOTH: a copy of about a frame shows some pictures one blank and some two - the motion jerks; held to two blanks
        each, it is an even 30 a second */
-    if (smooth) while (gTicks - flip_t < 1) { }
+    if (smooth == 1 || (smooth == 2 && smooth_auto)) while (gTicks - flip_t < 1) { }
+    const uint32_t f0 = flip_t;
     const uint16_t cur = MARS_VDP_FBCTL & MARS_VDP_FS;
     const uint32_t t0 = gTicks;
     MARS_VDP_FBCTL = (uint16_t)(cur ^ 1);
     while ((MARS_VDP_FBCTL & MARS_VDP_FS) == cur) { }
     while (gTicks == t0) { }                                        /* (the blank's interrupt: the buffer's first tick) */
     flip_t = gTicks;
+    { const uint32_t d = flip_t - f0; held[d <= 1 ? 0 : d == 2 ? 1 : 2]++; }
     if (want_mode != cur_mode) { MARS_VDP_DISPMODE = (uint16_t)(MARS_224_LINES | want_mode | 0x80); cur_mode = want_mode; }
 }
 static void cram_text(void)
@@ -209,13 +214,15 @@ static void message(const char *a, const char *b, const char *c)   /* up to thre
 
 /* ---- the status line as runs (Mega Man X's rle_text at 320 wide): lines 216-223 pointed at runs of their own from
    word `at` (past the picture's): the text in colour c on colour 0 */
-static uint16_t rt_w[8 * 330]; static int rt_n, rt_row[8]; static char rt_s[44]; static int rt_c = -1;
-static void rle_text(const char *s, int at, int c)
+static uint16_t rt_ws[2][8 * 330]; static int rt_ns[2], rt_rows[2][8]; static char rt_ss[2][44]; static int rt_cs[2] = { -1, -1 };
+static int rle_text(int k, int y, const char *s, int at, int c)    /* (docs/12: line k of two, at lines y..y+7; its words) */
 {
+    uint16_t *rt_w = rt_ws[k]; int *rt_row = rt_rows[k]; char *rt_s = rt_ss[k];
+    int rt_n = rt_ns[k], rt_c = rt_cs[k];
     int same = c == rt_c && rt_n;                                   /* (made again only when the text changes) */
     for (int i = 0; same && i < 44; i++) { if (rt_s[i] != s[i]) same = 0; if (!s[i]) break; }
     if (!same) {
-        int i = 0; for (; s[i] && i < 43; i++) rt_s[i] = s[i]; rt_s[i] = 0; rt_c = c;
+        int i = 0; for (; s[i] && i < 43; i++) rt_s[i] = s[i]; rt_s[i] = 0;
         const int len = i < 39 ? i : 39;
         int n = 0;
         for (int r = 0; r < 8; r++) {
@@ -233,10 +240,11 @@ static void rle_text(const char *s, int at, int c)
             }
             rt_w[n++] = (uint16_t)((run_n - 1) << 8 | run_c);
         }
-        rt_n = n;
+        rt_n = n; rt_ns[k] = n; rt_cs[k] = c;
     }
-    for (int r = 0; r < 8; r++) FB[216 + r] = (uint16_t)(at + rt_row[r]);
+    for (int r = 0; r < 8; r++) FB[y + r] = (uint16_t)(at + rt_row[r]);
     for (int i = 0; i < rt_n; i++) FB[at + i] = rt_w[i];
+    return rt_n;
 }
 
 /* ---- the music (docs/03): the game's commands to its sound board, from the core's sound log, as the owner's tracks
@@ -479,7 +487,7 @@ static void sav_load(void)                                          /* (at the s
     if (!sav_ok) { for (int i = 0; i < 256; i++) sav[i] = 0; return; }
     const uint8_t *o = sav + SAV_OPT;
     opt_lives = o[0] & 3; opt_diff = o[1] & 3; opt_nocont = o[2] & 1; opt_demo = o[3] & 1;
-    autofire = o[4] & 1; two_players = fit8 && (o[5] & 1); smooth = o[6] & 1; primed = o[7] & 1; status = o[8] & 1;
+    autofire = o[4] & 1; two_players = fit8 && (o[5] & 1); smooth = o[6] <= 2 ? o[6] : 0; primed = o[7] & 1; status = o[8] <= 2 ? o[8] : 1;
     for (int c = 0; c < N_CHEAT; c++) cheat_on[c] = fit8 && ((o[9] >> c) & 1);
 }
 static void sav_write(void)                                         /* (the options now, the table when it is the game's) */
@@ -571,17 +579,18 @@ static void menu_draw(int sel)
             }
             menu_text(M_AUTO, autofire ? "AUTOFIRE        < ON >" : "AUTOFIRE        < OFF >", sel == M_AUTO, 0);
             menu_text(M_TWO, two_players ? "2 PLAYERS       < ON >" : "2 PLAYERS       < OFF >", sel == M_TWO, !fit8);
-            menu_text(M_SMOOTH, smooth ? "SMOOTH 30       < ON >" : "SMOOTH 30       < OFF >", sel == M_SMOOTH, 0);
+            menu_text(M_SMOOTH, smooth == 2 ? "SMOOTH 30       < AUTO >" : smooth ? "SMOOTH 30       < ON >" : "SMOOTH 30       < OFF >", sel == M_SMOOTH, 0);
             menu_text(M_COPY, primed ? "COPY            < SAFE >" : "COPY            < FAST >", sel == M_COPY, 0);
             menu_text(M_RESTART, "RESTART", sel == M_RESTART, !fit8);
-            menu_text(M_STATUS, status ? "STATUS          < ON >" : "STATUS          < OFF >", sel == M_STATUS, 0);
+            menu_text(M_STATUS, status == 2 ? "SCREEN DIAGS    < FULL >" : status ? "SCREEN DIAGS    < ON >" : "SCREEN DIAGS    < OFF >", sel == M_STATUS, 0);
             menu_text(M_CREDITS, "CREDITS", sel == M_CREDITS, 0);
             const int y = 26 + M_N * 9 + 2;
             if (sel == M_LIVES || sel == M_DIFF || sel == M_CONT || sel == M_DEMO) text(40, y, "AT THE GAME'S NEXT START", C_GREY);
             else if (sel == M_STAGE) text(40, y, fit8 ? "A NEW GAME STARTS THERE" : "NEEDS THE FIT 8 CORE", C_GREY);
             else if (sel == M_TWO) text(40, y, "PAD 2 PLAYS PLAYER 2", C_GREY);
             else if (sel == M_RESTART) text(40, y, "A: THE GAME FROM ITS START", C_GREY);
-            else if (sel == M_SMOOTH) text(40, y, "AN EVEN 30 PICTURES A SECOND", C_GREY);
+            else if (sel == M_SMOOTH) text(40, y, smooth == 2 ? "EVEN 30 ONLY WHEN 60 CANNOT BE" : "AN EVEN 30 PICTURES A SECOND", C_GREY);
+            else if (sel == M_STATUS) text(40, y, "ON: ONE LINE  FULL: TWO LINES", C_GREY);
             else if (sel == M_COPY) text(40, y, "FAST: ~10 % QUICKER; WRONG DOTS?", C_GREY);
             else if (!fit8 && sel >= M_CHEAT0 && sel < M_AUTO) text(40, y, "NEEDS THE FIT 8 CORE", C_GREY);
             else if (sel == M_RESUME) {                             /* (docs/11) the save: kept on the SD card */
@@ -640,9 +649,9 @@ static void menu(void)
             if (sel >= M_CHEAT0 && sel < M_AUTO && fit8) cheat_on[sel - M_CHEAT0] ^= 1;
             if (sel == M_AUTO) autofire ^= 1;
             if (sel == M_TWO && fit8) two_players ^= 1;
-            if (sel == M_SMOOTH) smooth ^= 1;
+            if (sel == M_SMOOTH) smooth = (smooth + (d < 0 ? 2 : 1)) % 3;
             if (sel == M_COPY) primed ^= 1;
-            if (sel == M_STATUS) status ^= 1;
+            if (sel == M_STATUS) status = (status + (d < 0 ? 2 : 1)) % 3;
         }
         if (hit & SEGA_CTRL_B) break;
         if (act) {
@@ -699,6 +708,12 @@ int main(void)
     uint32_t t_sec = gTicks, shown = 0, shown_s = 0, frames_s0 = M_R(R_FRAMES), fps_core = 0;
     uint32_t copy_now = 0, copy_show = 0, copy_max = 0, copy_max_s = 0, late = 0, late_at = 0, late_show = 0;
     uint32_t cut = 0, fixed = 0, words = 0, packed_n = 0;
+    /* (docs/12) the FULL line: GA22's counts (fit 10's registers 10-12, read each picture: 16 bits wrap within a second),
+       the copy's nanoseconds a word and its share of the second, the blanks each picture was held */
+    const uint16_t ver = M_R(R_VER); const int fitn = ver >= 0x0103 ? 10 : ver >= 0x0102 ? 9 : ver >= 0x0101 ? 8 : 7;
+    uint16_t dg_last[3] = { 0, 0, 0 }; uint32_t dg_acc[3] = { 0, 0, 0 }, dg_show[3] = { 0, 0, 0 };
+    if (fitn >= 10) for (int k = 0; k < 3; k++) dg_last[k] = M_R(R_DG(k));
+    uint32_t copy_sum = 0, copy_words = 0, copy_sum_s = 0, ns_word = 0, held_s[3] = { 0, 0, 0 }, slow_s = 0;
     while (1) {
         uint16_t ff, fr;
         uint32_t t_wait = gTicks, t_page = 0;
@@ -726,9 +741,12 @@ int main(void)
         if (packed) packed_n++;
         if (ncol > 255) ncol = 255;
         const int n16 = (0x100 + n + 7) >> 3;
-        if (primed) { m92_copy_blkp((const void *)(WIN_C + P_PAL), pal, 32); m92_copy_blkp((const void *)(WIN_C + P_IMG), FB, n16); }
-        else { m92_copy_blk((const void *)(WIN_C + P_PAL), pal, 32); m92_copy_blk((const void *)(WIN_C + P_IMG), FB, n16); }
+        const int np = (ncol + 8) >> 3;                             /* (docs/12: the colours used, not all 256) */
+        if (primed) { m92_copy_blkp((const void *)(WIN_C + P_PAL), pal, np); m92_copy_blkp((const void *)(WIN_C + P_IMG), FB, n16); }
+        else { m92_copy_blk((const void *)(WIN_C + P_PAL), pal, np); m92_copy_blk((const void *)(WIN_C + P_IMG), FB, n16); }
         copy_now = WDT_N;
+        copy_sum += copy_now; copy_words += (uint32_t)(np + n16) << 3;
+        if (fitn >= 10) for (int k = 0; k < 3; k++) { const uint16_t v = M_R(R_DG(k)); dg_acc[k] += (uint16_t)(v - dg_last[k]); dg_last[k] = v; }
         if (copy_now > copy_max_s) copy_max_s = copy_now;
         words = n;
         shown++;
@@ -737,6 +755,13 @@ int main(void)
             const uint16_t fr_now = M_R(R_FRAMES);
             fps_core = (uint16_t)(fr_now - frames_s0); frames_s0 = fr_now;
             shown_s = shown; shown = 0; copy_max = copy_max_s; copy_max_s = 0; copy_show = copy_now;
+            ns_word = copy_words ? (uint32_t)((uint64_t)copy_sum * 356000u / copy_words) : 0;
+            copy_sum_s = copy_sum; copy_sum = 0; copy_words = 0;
+            for (int k = 0; k < 3; k++) { held_s[k] = held[k]; held[k] = 0; dg_show[k] = dg_acc[k]; dg_acc[k] = 0; }
+            /* SMOOTH AUTO: two blanks a picture while a copy took longer than a blank's 16.7 ms (some held 2, some 1: the
+               motion jerks); one again after two seconds with every copy under 14 ms */
+            if (copy_max * 356 / 1000 >= 17) { smooth_auto = 1; slow_s = 0; }
+            else if (copy_max * 356 / 1000 < 14 && ++slow_s >= 2) smooth_auto = 0;
             late_show = late - late_at; late_at = late;
             t_sec += 60;
         }
@@ -751,7 +776,22 @@ int main(void)
             if (mdp_on) p = strs(p, " M+");
             if (sfx_count) { p = strs(p, " E"); p = decs(p, sfx_started); }
             if (sav_n || hs_put) { p = strs(p, " V"); p = decs(p, sav_n); if (hs_put) p = strs(p, "H"); }
-            if (packed) { fb_box(216, 8); text(4, 216, b, 255); } else rle_text(b, n16 << 3, 255);
+            char b2[48];
+            if (status == 2) {                                      /* (docs/12) the second line */
+                char *q = strs(b2, "FIT"); q = decs(q, (uint32_t)fitn);
+                if (fitn >= 10) {
+                    q = strs(q, " G"); q = decs(q, dg_show[0] / 1000);
+                    q = strs(q, " H"); q = decs(q, dg_show[0] ? dg_show[1] * 100 / dg_show[0] : 0);
+                    q = strs(q, " Q"); q = decs(q, dg_show[2]);
+                }
+                q = strs(q, " U"); q = decs(q, ns_word);
+                q = strs(q, " Y"); q = decs(q, copy_sum_s * 356 / 10000);
+                q = strs(q, " J"); q = decs(q, held_s[0]); q = strs(q, "/"); q = decs(q, held_s[1]); q = strs(q, "/"); q = decs(q, held_s[2]);
+                if (smooth == 2) q = strs(q, smooth_auto ? " A2" : " A1");
+                if (sfx_cart) { q = strs(q, " R"); q = decs(q, sfx_cart); }
+            }
+            if (packed) { fb_box(status == 2 ? 207 : 216, status == 2 ? 17 : 8); if (status == 2) text(4, 207, b2, 255); text(4, 216, b, 255); }
+            else { const int w1 = rle_text(0, 216, b, n16 << 3, 255); if (status == 2) (void)rle_text(1, 207, b2, (n16 << 3) + w1, 255); }
         }
         flip();
         {   /* the new picture's colours in its first blank (0 black; 255 white for the status line unless used) */

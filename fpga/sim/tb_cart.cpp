@@ -74,6 +74,7 @@ int main(int argc, char** argv) {
     push(W | 0x40080, false, 0, 12, 0);                                               // the start
     bool cache_on = getenv("TB_CACHE") != nullptr;
     bool fxt = getenv("TB_FX") != nullptr; uint16_t peek_v = 0, peek_b = 0;
+    uint16_t dg[3] = {0, 0, 0}; int dg_n = 0, dg_bad = 0;   // (fit 10, docs/11) the window's registers 10-12, read every 300 frames
     FILE* dumpf = getenv("TB_DUMP") ? fopen(getenv("TB_DUMP"), "wb") : nullptr; long clk_on = -1, d_at = -1; int d_ff = -1; int dump_from = getenv("TB_DUMP_FROM") ? atoi(getenv("TB_DUMP_FROM")) : 0; long d_n = 0, d_w = 0;
     std::vector<uint32_t> ctag[2][3]; long chit[2][3] = {{0}}, cn_[2] = {0, 0};
     for (int i = 0; i < 2; i++) for (int k = 0; k < 3; k++) ctag[i][k].assign(256u << k, 0xffffffff);
@@ -143,6 +144,7 @@ int main(int argc, char** argv) {
                     if (A.tag == 2) c_n = last_rd;                     // the run words
                     if (A.tag == 5) peek_b = last_rd;
                     if (A.tag == 6) peek_v = last_rd;
+                    if (A.tag >= 7 && A.tag <= 9) dg[A.tag - 7] = last_rd;
                     if (A.tag == 3) c_buf.push_back(last_rd);          // a picture word
                     qi++; qt = 0;
                     t->bus_ce = 0; t->bus_oe = 0; t->bus_we = 0;
@@ -252,6 +254,11 @@ int main(int argc, char** argv) {
                     if (pics_core >= 1 && y == 240) { for (int yy = 0; yy < 240; yy++) cur[yy * 320 + 319] = 0; crop[pics_core].assign(cur.begin() + top * 320, cur.begin() + (top + 224) * 320); if (crop.size() > 12) crop.erase(crop.begin()); }
                     pics_core++;
                 }
+                if (t->on && frame % 300 == 150) {   // (fit 10) GA22's counts through the window, against the module's
+                    auto& G = t->rootp->vlSymsp->TOP__m92_cart_top__core__ga22;
+                    if (dg_n) { int b = 0; fprintf(stderr, "frame %d: window registers 10-12 = %u %u %u (read 300 frames ago; GA22 now %u %u %u)\n", frame, dg[0], dg[1], dg[2], G.st_cols & 0xffff, G.st_hits & 0xffff, G.st_short & 0xffff); (void)b; }
+                    push(W | 0x40014, false, 0, CON_T, 7); push(W | 0x40016, false, 0, CON_T, 8); push(W | 0x40018, false, 0, CON_T, 9); dg_n++;
+                }
                 if (fxt && t->on) {       // TB_FX=1 (docs/08): pause 400-460, a poke at 500, the core reset at 600
                     if (frame == 400) push(W | 0x40180, false, 0, 12, 0);
                     if (frame == 460) push(W | 0x40182, false, 0, 12, 0);
@@ -295,7 +302,7 @@ int main(int argc, char** argv) {
     fprintf(stderr, "sram writes lost: %u\n", S.st_lost);
     const char* cn[3] = {"tiles", "sprites", "cpu"};
     for (int i = 0; i < 3; i++) fprintf(stderr, "psram %-7s %10u reads (%7.0f a frame), %.1f clocks on average, %u at most\n", cn[i], P.st_n[i], P.st_n[i] / (double)(frame ? frame : 1), P.st_n[i] ? P.st_wait[i] / (double)P.st_n[i] : 0.0, P.st_wmax[i]);
-    fprintf(stderr, "sprites (GA22): %u columns drawn (%u from the column cache), %u dropped at a line's end, the longest fetch %u clocks\n", G.st_cols, G.st_hits, G.st_drop, G.st_wmax);
+    fprintf(stderr, "sprites (GA22): %u columns drawn (%u from the column cache), %u dropped at a line's end, %u lines cut short, the longest fetch %u clocks\n", G.st_cols, G.st_hits, G.st_drop, G.st_short, G.st_wmax);
     fprintf(stderr, "the core: started %d, pictures %d; the console checked %ld pictures through the window: %ld wrong (%ld pixels), %ld flagged cut (the last good one shown), %ld in the fixed palette, %ld packed\n", (int)t->on, pics_core, checked, bad_pics, bad_px, cut_pics, fixed_pics, packed_pics);
     if (cache_on) for (int i = 0; i < 2; i++) fprintf(stderr, "cache (%s): %ld reads; hits with 256 / 512 / 1024 entries: %.1f / %.1f / %.1f %%\n", i ? "sprites" : "tiles", cn_[i],
         100.0 * chit[i][0] / (cn_[i] ? cn_[i] : 1), 100.0 * chit[i][1] / (cn_[i] ? cn_[i] : 1), 100.0 * chit[i][2] / (cn_[i] ? cn_[i] : 1));

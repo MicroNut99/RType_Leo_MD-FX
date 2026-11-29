@@ -27,6 +27,8 @@
 //                      byte, the enables pick: 01 the even address, 10 the odd) - the options' lives, invulnerability
 //   register 8         the peek: the word at the poke's address, read from the SRAM after each + 0x50000 read (the
 //                      stage select's cheat - "if the byte is 1, write 3" - needs to see it); register 9 bit 0 busy
+//   registers 10-12    (fit 10, docs/11) GA22: sprite columns drawn, of them from its column cache, lines that ended
+//                      before all their columns were drawn (16 bits each, wrapping: the 32X takes the differences)
 // A read that does something counts once its whole address is the same in three samples with CE and OE down (Mega Man X
 // CD32X's rule, from Metal Slug CD32X's console findings), and once a read.
 module m92_window (
@@ -71,7 +73,8 @@ module m92_window (
     output reg [17:0] c_addr,
     output reg c_req,
     input [15:0] c_data,
-    input c_ack
+    input c_ack,
+    input [15:0] dg_cols, input [15:0] dg_hits, input [15:0] dg_short   // (fit 10) GA22's counts
 );
 
 wire w26 = bus_ce && bus_addr[23:19] == 5'd26;
@@ -205,6 +208,9 @@ always_ff @(posedge clk) begin
         4'd7: map_do <= {13'd0, paused, armed, on};
         4'd8: map_do <= peek_q;
         4'd9: map_do <= {15'd0, peek_pend | pk_wait | peek_go};
+        4'd10: map_do <= dg_cols;     // (fit 10, docs/11) GA22: sprite columns drawn (16 bits, wrapping)
+        4'd11: map_do <= dg_hits;     //   of them from its column cache
+        4'd12: map_do <= dg_short;    //   lines that ended before all their columns were drawn
         default: map_do <= 16'd0;
         endcase
     end else if (snd_zone) map_do <= slog_q;

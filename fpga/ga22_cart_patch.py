@@ -61,6 +61,8 @@ reg [8:0] c_clr;                // 256 .. 1: clearing the tags after a reset (ev
 reg [1:0] f_look;               // 1: the RAMs read this edge, 2: the tag is in
 reg f_miss, f_drain;            // a PSRAM read out for this fetch / one a new line cut off, waited for
 reg [31:0] st_hits /*verilator public*/;   // columns from the cache
+reg [31:0] st_short /*verilator public*/;  // lines that ended before all their columns were drawn (scanned or not)
+assign dg_cols = st_cols[15:0]; assign dg_hits = st_hits[15:0]; assign dg_short = st_short[15:0];   // (fit 10: the window's registers 10-12)
 wire c_hit = __HIT__;
 
 
@@ -82,7 +84,7 @@ always_ff @(posedge clk) begin
         V <= 9'd0;
         sc_st <= 2'd0; sc_slot <= 8'd0; sc_done <= 1'b1; q_v <= 1'b0; f_busy <= 1'b0; f_wait <= 1'b0; lb_cnt <= 4'd0; w_v <= 1'b0;
         st_cols <= 0; st_drop <= 0; st_wmax <= 0;
-        c_clr <= 9'd256; c_we <= 1'b0; f_look <= 2'd0; f_miss <= 1'b0; f_drain <= 1'b0; st_hits <= 0;
+        c_clr <= 9'd256; c_we <= 1'b0; f_look <= 2'd0; f_miss <= 1'b0; f_drain <= 1'b0; st_hits <= 0; st_short <= 0;
     end else begin
         c_we <= 1'b0;
         if (c_clr != 9'd0) begin c_we <= 1'b1; c_wa <= c_clr[7:0] - 8'd1; c_wt <= 15'd0; c_clr <= c_clr - 9'd1; end
@@ -97,6 +99,7 @@ always_ff @(posedge clk) begin
             scan_toggle <= ~scan_toggle;
             // a new line: what the last one had not drawn is dropped
             st_drop <= st_drop + (q_v ? 1 : 0) + (f_busy ? 1 : 0) + (w_v ? 1 : 0);
+            if (!sc_done || q_v || f_busy || w_v) st_short <= st_short + 1;   // (docs/11: st_drop missed the slots not scanned)
             q_v <= 1'b0; f_busy <= 1'b0; f_wait <= 1'b0; w_v <= 1'b0;
             if (f_busy && f_miss) f_drain <= 1'b1;    // (its answer still comes: waited for before the next ask)
             f_look <= 2'd0; f_miss <= 1'b0;
@@ -175,6 +178,9 @@ end
 '''
 new = new.replace('__HIT__', "1'b0" if nocache else "c_clr == 9'd0 && c_tq == {1'b1, f_addr[24:11]}")
 s = s[:a] + new + s[b:]
+old_ports = "    input dbg_solid_sprites\n);"
+if s.count(old_ports) != 1: raise SystemExit("ga22_cart_patch: the port list's end not found")
+s = s.replace(old_ports, "    input dbg_solid_sprites,\n\n    // (cart, fit 10) the fetcher's counts for the window's registers 10-12\n    output [15:0] dg_cols, output [15:0] dg_hits, output [15:0] dg_short\n);")
 old_lb = ".bitplanes(dbg_solid_sprites ? 64'hffff_ffff_ffff_ffff : sdr_data),"
 if s.count(old_lb) != 1: raise SystemExit("ga22_cart_patch: the line buffer's bitplanes not found")
 s = s.replace(old_lb, ".bitplanes(dbg_solid_sprites ? 64'hffff_ffff_ffff_ffff : lb_bits),   // (cart) the fetched column, held")

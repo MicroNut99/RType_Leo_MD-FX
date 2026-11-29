@@ -34,7 +34,14 @@ if not plain:
     output sram_dq_oe,
     output sram_we_n,
     output [1:0] sram_be_n,
-    input [15:0] sram_dq_i
+    input [15:0] sram_dq_i,
+
+    // (fit 10) GA22's counts: columns drawn, from its column cache, lines cut short (16 bits, wrapping)
+    output [15:0] dg_cols, output [15:0] dg_hits, output [15:0] dg_short
+);''')
+if not plain: rep('''    .dbg_solid_sprites(dbg_solid_sprites)
+);''', '''    .dbg_solid_sprites(dbg_solid_sprites),
+    .dg_cols(dg_cols), .dg_hits(dg_hits), .dg_short(dg_short)
 );''')
 if not plain: rep('''singleport_ram #(.widthad(15), .width(8), .name("CPU0")) cpu_ram_0(
     .clock(clk_sys),
