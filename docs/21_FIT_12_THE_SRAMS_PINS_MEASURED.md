@@ -33,3 +33,23 @@ docs/20's reading (the PSRAM's reads cut short) was not measured and is withdraw
   = 24 ns). The build's bat writes the pins' timing beside the reports (`m92_fit12.io.txt`): no kit before it is read.
 - `m92_psram.sv` as fit 10b's. Bench: 800 frames of play, 797 pictures 0 wrong, 33 million ROM answers 0 wrong.
 - The kit: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX\fpga\fit12\build_m92_fit12.bat`.
+
+## Fit 12 built (the owner's Quartus, 29 Nov 15:07): its pins
+
+15,082 logic elements (98 %); rbf md5 `0c9bc058...`. `m92_fit12.io.txt` (slow model):
+
+| | Fit 10b | Fit 11 | Fit 12 |
+|---|---|---|---|
+| SRM_A clock to pin, slowest | 11.34 | 13.48 | 10.38 ns |
+| SRM_D setup | 6.74 | 8.83 | 5.53 ns |
+| A read (25 ns allowed) | 28.1 | 32.3 | **25.9 ns** |
+| The write enable low | with the address's edge | the same | 17.6-18.1 ns to 29.8-30.3 ns after the clock; the address stands from 10.4 ns to 30.9 ns: 7 ns of setup, 0.6-2.6 ns of hold |
+
+The 8.5 ns asked of the address was not reached (10.38). The summary's "timing not met" (-29 ns on the 40 MHz clock, -12 on
+FCI_SCK) is the new pin constraints seen from the EverDrive's own MCU interface (`pi_io` on FCI_SCK to the SRAM's pins:
+another clock, not in use while the core runs) - the 116 worst paths are all those; the core's own paths are not among them.
+(The datasheet's rows for the gate's clock include its 6.25 ns: the enable's paths from `clk[1]` are 5.3 ns after the same
+pins' paths from `clk[0]`, for every pin.)
+
+**The kits to try: `sd_v13_fit12` in both game folders - V13's program unchanged (its sound was right), fit 12's core: one
+thing changed.** For a later fit: the gate 2-3 ns earlier (the hold), the FCI_SCK paths cut from the pin constraints.
