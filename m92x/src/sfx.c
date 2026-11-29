@@ -21,7 +21,7 @@
 #define ENG_CYCLE   1045                                                    /* 23,011,361 / 1044 = 22,041 Hz (NTSC) */
 #define ENG_MID     522
 #define ENG_TOP     (ENG_CYCLE - 8)
-#define PRE_MAX     (160 * 1024 + 4096)
+#define PRE_MAX     (192 * 1024 + 4096)                             /* (docs/11: 160 -> 192 KB with the 22 kHz file) */
 
 /* the file's offset o as an SH2 address (through the cache): banks 9-13 in windows 1-5, bank 14 in window 7 */
 static uint32_t fx_addr(uint32_t o)

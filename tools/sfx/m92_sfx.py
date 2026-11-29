@@ -8,12 +8,14 @@ Each effect: cut to its sound (1 % of the loudest effect), mono, at <rate> Hz (1
 <play log>: tools/m0/play.lua's (C lines): how often the game sends each. The most frequent are flagged to be copied
 into the 32X's SDRAM before the core starts (up to <preload KB>, 160). <cap s>: the longest an effect the play log never
 saw may be (0: no cap); one it saw keeps its whole length (25 s at most).
+SFX_FROM=<frame> (390): where each recording is sliced (rec22.sh cuts its recordings at 380 as it goes: 10). Rate 22050
+(docs/11, R-Type Leo): MAME's samples as they are, no averaging.
 <loops>: commands (hex, comma) whose sound never ends in MAME (docs/09: Gun Force II's ambient hums, stopped by 0x20):
 kept to one period after the first 0.5 s, found by the sound's autocorrelation (0.25-2.5 s), and played round and round.
 The file (big-endian): 'M9FX', u16 count, u16 rate, then 12 bytes an effect (u8 command, u8 flags - bit 0 preload, bit 1
 loop -, u16 the loop's start in samples, u32 offset from the file's start, u32 length), then the samples (int8); no
 effect crosses 0x280000 (the 32X sees banks 9-13 in windows 1-5, bank 14 in 7). Game data: the work folder only."""
-import sys, struct, wave
+import os, sys, struct, wave
 import numpy as np
 wavp, elp, playp, outp = sys.argv[1:5]
 rate = int(sys.argv[5]) if len(sys.argv) > 5 else 11025
@@ -27,7 +29,7 @@ for c, hold in lst:
     w = wave.open('%s/%02x.wav' % (wavp, c)); assert w.getsampwidth() == 2 and w.getnchannels() == 2
     SR = w.getframerate(); raw = np.frombuffer(w.readframes(w.getnframes()), dtype='<i2').astype(np.float64)
     mono = (raw[0::2] + raw[1::2]) / 2
-    a = int(390 * SR / FPS)                        # (before the command: the suspended board is silent; MAME's wav runs a few frames ahead of the frame count)
+    a = int(int(os.environ.get('SFX_FROM', '390')) * SR / FPS)   # (before the command: the suspended board is silent; MAME's wav runs a few frames ahead of the frame count; SFX_FROM=10 for rec22.sh's recordings, already cut at frame 380)
     segs.append((c, mono[a:]))
 peak = max(np.abs(m).max() for c, m in segs if len(m))
 thr = peak * 0.01

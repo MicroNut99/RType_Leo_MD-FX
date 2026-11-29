@@ -426,6 +426,105 @@ static void cheats_poke(void)                                       /* (every bl
         }
 }
 static uint16_t dip_word(void) { return (uint16_t)(opt_lives | opt_diff << 2 | opt_nocont << 5 | opt_demo << 6); }   /* (the .mra's bits) */
+/* ---- the save (docs/11; the owner: "All games can save"): bank 31, the EverDrive's battery RAM, kept on its SD card as
+   MEGA/gamedata/<the .32X's name>/bram.srm (the header's RA entry; the BootCamp's docs/14, Mega Man X docs/16). The
+   68000 copies its first 256 odd bytes into its RAM at the start (crt0.s sav_buf); the master reads them (0x0A), sends
+   them back (0x0B) and has them written (0x0C, through md_rv). The record: "M9S" + the game, version 1, flags (bit 0:
+   the high scores in it), the options at 6-15, the high-score bytes at 16, the sum of bytes 0-253 at 254 and its
+   complement at 255 - anything else reads as no save.
+   The high scores as MAME's hiscore plugin keeps them (plugins/hiscore/hiscore.dat): the game's own table in the CPU's
+   RAM, put back once the game has written its defaults (each part's first and last bytes as the file says) and read
+   every half second after; a change is saved once it has stood 3 s. R-Type Leo's entry also names four bytes of video
+   RAM (0xDC148-0xDC154, the HUD's HI digits): measured in MAME, the HUD draws them from 0xE2256 when it appears (frame
+   ~1,400; the table is ready at ~500), so the poke port's CPU RAM is enough. The table is put back only after it has
+   been seen not ready since the core's start or reset (the RAM test), never from what the SRAM held before. */
+struct hse { uint32_t a; uint16_t n; uint8_t s, e; };
+#if M92_GAME == 2
+static const struct hse hs_tab[] = { { 0xEA5AE, 0x4B, 0x00, 0xA6 } };
+#define HS_N 75
+#else
+static const struct hse hs_tab[] = { { 0xE221E, 0x38, 0x40, 0x20 }, { 0xE2256, 3, 0x40, 0x01 } };
+#define HS_N 59
+#endif
+#define N_HSE ((int)(sizeof hs_tab / sizeof hs_tab[0]))
+#define SAV_OPT 6
+#define SAV_HS 16
+static uint8_t sav[256];
+static int sav_ok, sav_n, hs_state, hs_seen_not, hs_dirty, hs_put;
+static uint32_t hs_t, hs_dirty_t;
+static uint8_t hs_cur[HS_N], hs_last[HS_N];
+static uint16_t md_cmd(uint16_t c, uint16_t a)                      /* a 68000 command that does not touch the cart */
+{
+    for (uint32_t n = 0; MARS_SYS_COMM0 && n < 4000000u; n++) { }
+    MARS_SYS_COMM2 = (short)a; MARS_SYS_COMM0 = (short)c;
+    for (uint32_t n = 0; MARS_SYS_COMM0 && n < 4000000u; n++) { }
+    return (uint16_t)MARS_SYS_COMM2;
+}
+static inline uint32_t ints_off(void) { uint32_t sr; __asm__ volatile("stc sr,%0" : "=r"(sr)); __asm__ volatile("ldc %0,sr" : : "r"(sr | 0xF0)); return sr; }
+static inline void ints_on(uint32_t sr) { __asm__ volatile("ldc %0,sr" : : "r"(sr)); }
+static int peek_m(uint32_t a) { const uint32_t sr = ints_off(); const int v = peek(a); ints_on(sr); return v; }   /* (the blank's cheats use the same port) */
+static void poke_m(uint32_t a, uint8_t v) { const uint32_t sr = ints_off(); poke(a, v); ints_on(sr); }
+static uint8_t sav_sum(void) { uint8_t x = 0; for (int i = 0; i < 254; i++) x = (uint8_t)(x + sav[i]); return x; }
+static void sav_opts_get(uint8_t *o)
+{
+    o[0] = (uint8_t)opt_lives; o[1] = (uint8_t)opt_diff; o[2] = (uint8_t)opt_nocont; o[3] = (uint8_t)opt_demo;
+    o[4] = (uint8_t)autofire; o[5] = (uint8_t)two_players; o[6] = (uint8_t)smooth; o[7] = (uint8_t)primed; o[8] = (uint8_t)status;
+    o[9] = 0; for (int c = 0; c < N_CHEAT; c++) if (cheat_on[c]) o[9] |= (uint8_t)(1 << c);
+}
+static void sav_load(void)                                          /* (at the start: the options before the game's start) */
+{
+    for (int i = 0; i < 256; i++) sav[i] = (uint8_t)md_cmd(0x0A00, (uint16_t)i);
+    sav_ok = sav[0] == 'M' && sav[1] == '9' && sav[2] == 'S' && sav[3] == '0' + M92_GAME && sav[4] == 1
+          && sav[254] == sav_sum() && sav[255] == (uint8_t)~sav_sum();
+    if (!sav_ok) { for (int i = 0; i < 256; i++) sav[i] = 0; return; }
+    const uint8_t *o = sav + SAV_OPT;
+    opt_lives = o[0] & 3; opt_diff = o[1] & 3; opt_nocont = o[2] & 1; opt_demo = o[3] & 1;
+    autofire = o[4] & 1; two_players = fit8 && (o[5] & 1); smooth = o[6] & 1; primed = o[7] & 1; status = o[8] & 1;
+    for (int c = 0; c < N_CHEAT; c++) cheat_on[c] = fit8 && ((o[9] >> c) & 1);
+}
+static void sav_write(void)                                         /* (the options now, the table when it is the game's) */
+{
+    sav[0] = 'M'; sav[1] = '9'; sav[2] = 'S'; sav[3] = (uint8_t)('0' + M92_GAME); sav[4] = 1;
+    sav_opts_get(sav + SAV_OPT);
+    if (hs_state == 1) { for (int i = 0; i < HS_N; i++) sav[SAV_HS + i] = hs_last[i]; sav[5] |= 1; }
+    sav[254] = sav_sum(); sav[255] = (uint8_t)~sav[254];
+    for (int i = 0; i < 256; i++) md_cmd(0x0B00, (uint16_t)(i << 8 | sav[i]));
+    md_rv(0x0C00, 0);
+    sav_ok = 1; sav_n++;
+}
+static int hs_read(uint8_t *d)
+{
+    int k = 0;
+    for (int e = 0; e < N_HSE; e++) for (int i = 0; i < hs_tab[e].n; i++) { const int v = peek_m(hs_tab[e].a + (uint32_t)i); if (v < 0) return 0; d[k++] = (uint8_t)v; }
+    return 1;
+}
+static int hs_ready(void)
+{
+    for (int e = 0; e < N_HSE; e++)
+        if (peek_m(hs_tab[e].a) != hs_tab[e].s || peek_m(hs_tab[e].a + hs_tab[e].n - 1u) != hs_tab[e].e) return 0;
+    return 1;
+}
+static void hs_step(void)                                           /* (the main loop; every half second) */
+{
+    if (!fit8 || gTicks - hs_t < 30) return;
+    hs_t = gTicks;
+    if (hs_state == 0) {
+        if (!hs_ready()) { hs_seen_not = 1; return; }
+        if (!hs_seen_not) return;
+        if (sav_ok && (sav[5] & 1)) {                               /* the saved table into the game's */
+            int k = 0;
+            for (int e = 0; e < N_HSE; e++) for (int i = 0; i < hs_tab[e].n; i++) poke_m(hs_tab[e].a + (uint32_t)i, sav[SAV_HS + k++]);
+            hs_put++;
+        }
+        if (hs_read(hs_last)) hs_state = 1;
+        return;
+    }
+    if (!hs_read(hs_cur)) return;
+    int d = 0;
+    for (int i = 0; i < HS_N; i++) if (hs_cur[i] != hs_last[i]) { hs_last[i] = hs_cur[i]; d = 1; }
+    if (d) { hs_dirty = 1; hs_dirty_t = gTicks; return; }
+    if (hs_dirty && gTicks - hs_dirty_t >= 180) { hs_dirty = 0; sav_write(); }
+}
 enum { M_RESUME, M_LIVES, M_DIFF, M_CONT, M_DEMO, M_STAGE, M_CHEAT0 };
 #define M_AUTO      (M_CHEAT0 + N_CHEAT)
 #define M_TWO       (M_AUTO + 1)
@@ -485,6 +584,10 @@ static void menu_draw(int sel)
             else if (sel == M_SMOOTH) text(40, y, "AN EVEN 30 PICTURES A SECOND", C_GREY);
             else if (sel == M_COPY) text(40, y, "FAST: ~10 % QUICKER; WRONG DOTS?", C_GREY);
             else if (!fit8 && sel >= M_CHEAT0 && sel < M_AUTO) text(40, y, "NEEDS THE FIT 8 CORE", C_GREY);
+            else if (sel == M_RESUME) {                             /* (docs/11) the save: kept on the SD card */
+                p = strs(b, sav_ok ? "SAVED: OPTIONS" : "NO SAVE YET"); if (sav_ok && (sav[5] & 1)) p = strs(p, ", HIGH SCORES");
+                text(40, y, b, C_GREY);
+            }
             text(160 - 20 * 4, 191, "Ported by MicroNut99", C_GREY);   /* (the owner: centred near the foot, after CREDITS) */
             text(40, 202, "UP/DOWN PICK  LEFT/RIGHT SET", C_WHITE);
             text(40, 212, "A/START: DO IT   B: BACK", C_WHITE);
@@ -513,6 +616,8 @@ static void menu(void)
     mus_pause(); sfx_stop_all();
     pad_in[0] = pad_in[1] = 0; (void)M_R(R_PAD(0)); if (fit8) (void)M_R(R_PAD2(0));   /* (no button left held) */
     int sel = 0, restart = 0;
+    uint8_t o0[10], o1[10];
+    sav_opts_get(o0);
     credits_page = 0;
     (void)menu_pad();
     { uint32_t t = gTicks; while (gTicks - t < 2) { } (void)menu_pad(); }
@@ -551,6 +656,9 @@ static void menu(void)
     st_hold[0] = 1000; st_seq[0] = 0;                               /* (not again until Start is let go) */
     if (dip_word() != dip_sent) { while (MARS_SYS_COMM0) { } md_rv(0x0800, dip_word()); dip_sent = dip_word(); }
     menu_req = 0;
+    sav_opts_get(o1);
+    { int ch = 0; for (int i = 0; i < 10; i++) if (o0[i] != o1[i]) ch = 1; if (ch || (restart && hs_dirty)) { hs_dirty = 0; sav_write(); } }
+    if (restart) hs_state = hs_seen_not = 0;                       /* (the game's RAM test, then the table put back again) */
     if (restart) {                                                  /* (docs/10: the song stopped, not resumed, and no fade left) */
         (void)M_R(R_RESET); if (last_p) *last_p = 0xFFFF;
         mq_r = mq_w; fade_at = 0;
@@ -579,6 +687,8 @@ int main(void)
     fit8 = M_R(R_VER) >= 0x0101;
     p = strs(b, "CORE "); p = hexs(p, M_R(R_VER), 4); p = strs(p, mdp_on ? "  MD+ MUSIC" : "  NO MD+: NO MUSIC");
     message("THE CORE IS THERE", b, "START HELD: THE MENU");
+    sav_load();                                                     /* (docs/11) the options from the SD card's save */
+    if (dip_word()) { md_rv(0x0800, dip_word()); dip_sent = dip_word(); }   /* (before the start: the game reads them then) */
     snd_rp = M_R(R_SND_WP) & 0x1FF;
     sfx_init();                                                     /* (before the start: the cart is still the mapper's) */
     (void)M_R(R_START);
@@ -595,6 +705,7 @@ int main(void)
         for (;;) {
             if (menu_req) { menu(); t_wait = gTicks; t_page = 0; frames_s0 = M_R(R_FRAMES); t_sec = gTicks; shown = 0; late_at = late; copy_max_s = 0; }
             mus_step();
+            hs_step();
             ff = M_R(R_FRONT_FRAME); fr = M_R(R_FRONT);
             if (fr != 3 && ff != last) break;
             if (gTicks - t_wait >= 120 && (!t_page || gTicks - t_page >= 60)) { stall_page(gTicks - t_wait, last); t_page = gTicks; }
@@ -639,6 +750,7 @@ int main(void)
             p = strs(p, primed ? " P" : " K");
             if (mdp_on) p = strs(p, " M+");
             if (sfx_count) { p = strs(p, " E"); p = decs(p, sfx_started); }
+            if (sav_n || hs_put) { p = strs(p, " V"); p = decs(p, sav_n); if (hs_put) p = strs(p, "H"); }
             if (packed) { fb_box(216, 8); text(4, 216, b, 255); } else rle_text(b, n16 << 3, 255);
         }
         flip();

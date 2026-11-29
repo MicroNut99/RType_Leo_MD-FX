@@ -9,7 +9,9 @@ the picture as runs, the 32X program); this repository's README and `docs/` in n
 1. **No game data in any repository, ever**: no ROM sets, recordings, pictures, dumps, converted data (`.gitignore`).
 2. **The boot stack is off limits** unless MicroNut99 asks for a change by name; additions behind `HWFLAGS`, from the
    ledger, written back to it.
-3. **Banks 28-31 are never used** (the 14 MB layout is pages 0-6).
+3. **Banks 28-30 are never used** (the 14 MB layout is pages 0-6). **Bank 31 only as the EverDrive's battery RAM for
+   the save** (the owner, 28 Nov 2026: "All games can save"): the header's RA entry, the record in its first 256 odd
+   bytes, written by the 68000 with RV = 1 and W = 1 - R-Type Leo docs/11, as Mega Man X's docs/16 and the BootCamp's docs/14.
 4. **MiSTer's M92 core (GPL-2.0)** is fetched at a pinned commit, never copied in; our files around it say what they
    change. krikzz's `map_ssf` is used unchanged in a wrapper.
 5. **Measure before building on an estimate.** MAME is the reference for the game's pictures; a green ares run is
@@ -18,13 +20,13 @@ the picture as runs, the 32X program); this repository's README and `docs/` in n
    exact paths. Work in the project's folder there.
 7. Every round gets notes (`docs/`) and a row in the README.
 
-## Pick up here (28 Nov 2026, after docs/10)
+## Pick up here (28 Nov 2026, after docs/11)
 
 - **The names (the owner): R-Type Leo 32X MD+FX and Gunforce2 32X MD+FX** (the repositories keep theirs). Both are
   **carts with MD+** - no Sega CD, no disc, no boot stack in the build (the BootCamp is background reading).
 - One core for both (`fpga/`, **fit 9**: window version 0x0102), one 32X program (`m92x/`, `M92_GAME=1|2`, all of it in
-  SDRAM), one file tool (`tools/m92_cart.sh`), the effects (`tools/sfx/`). Current kits: `sd_v04` in each game's folder.
+  SDRAM), one file tool (`tools/m92_cart.sh`), the effects (`tools/sfx/`). Current kits: `sd_v05` in each game's folder (the save; docs/11).
 - **Nothing has run on the console yet.** ares is a replay of the core's RTL (`tools/ares_m92.patch`, a local branch
   of ares_android - not pushed): it proves the 32X program, never the game.
 - The bench: `fpga/sim/build.sh` (`CART2=1`), `tb_cart` (`TB_CONSOLE`, `TB_PLAY`, `TB_FX`, `TB_TOP`, `TB_DUMP`, `TB_STEAL`).
-- Open: docs/10's "for the console to judge" and "improvements to weigh".
+- Open: docs/10's "for the console to judge", docs/11's open items (fit 10 to build, the songs' loops).

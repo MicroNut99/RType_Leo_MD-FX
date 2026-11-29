@@ -43,9 +43,13 @@
         .long   0x00000000,0x00B7FFFF   /* ROM start, end (the file: banks 0-22) */
         .long   0x00FF0000,0x00FFFFFF   /* RAM start, end */
 
-! no save RAM: the cart's SRAM is the core's (its RAM, video RAM and pictures), and banks 28-31 are never used -
-! an "RA" here would have the EverDrive's OS write bank 31 to the SD card
-        .ascii  "            "          /* no SRAM */
+! (docs/11) save RAM on the odd byte lane: the EverDrive PRO keeps bank 31 (its battery RAM - not the SRAM chip the
+! core takes: krikzz's everdrive.sv, ram3 / BRM) on the SD card as MEGA/gamedata/<this .32X>/bram.srm when the header
+! says so; the range is the CD32X BootCamp's (256 KB on a console, edsave 25 Oct 2026), as Mega Man X's
+        .ascii  "RA"                    /* External RAM */
+        .byte   0xF8                    /* don't clear + odd bytes */
+        .byte   0x20                    /* SRAM */
+        .long   0x00200001,0x0023FFFF   /* SRAM start, end */
 
         .ascii  "    "
         .ascii  "                "

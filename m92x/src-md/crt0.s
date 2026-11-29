@@ -208,6 +208,17 @@ do_main:
         move.w  0x03F7F6,d1
         swap    d1
         move.w  0x03F7F8,d1
+| (docs/11, the owner: "All games can save") the save: bank 31, the EverDrive's battery RAM, which its OS keeps on the
+| SD card as MEGA/gamedata/<the .32X's name>/bram.srm (the header's RA entry; the BootCamp's docs/14, Mega Man X
+| docs/16). Its first 256 bytes on the odd lane into sav_buf here; the master SH2 reads them with command 0x0A.
+        move.b  #31,0xA130FF        /* window 7 = bank 31 */
+        lea     0x380001,a0
+        lea     sav_buf,a1
+        move.w  #255,d0
+0:      move.b  (a0),(a1)+
+        addq.l  #2,a0
+        dbra    d0,0b
+        move.b  #14,0xA130FF        /* window 7 = bank 14 again (the effects) */
         move.b  #0,0xA15107         /* clear RV */
         move.w  (sp)+,sr
         move.w  #0,0xA1512C         /* COMM12: 0x4D50 ("MP") = MD+ plays the music (the SH2s' sign) */
@@ -228,8 +239,14 @@ main_loop:
         bra.b   main_loop
 
 | process request from Master SH2: 0x03rr play track COMM2 + 1 (rr = 1: repeated), 0x04 stop, 0x06 pause / resume,
-| 0x08 the DIP switches = COMM2
+| 0x08 the DIP switches = COMM2, 0x09 an MD+ command, 0x0A / 0x0B / 0x0C the save (docs/11)
 handle_req:
+        cmpi.w  #0x0A00,d0          /* (docs/11: before the ranges below, which end in "unknown" above them) */
+        beq     sav_get
+        cmpi.w  #0x0B00,d0
+        beq     sav_put
+        cmpi.w  #0x0C00,d0
+        beq     sav_commit
         cmpi.w  #0x03FF,d0
         bhi.b   0f
         cmpi.w  #0x0300,d0
@@ -266,6 +283,46 @@ dip_write:
         move.b  #1,0xA15107         /* set RV */
         move.w  #0,0x341004
         move.w  d1,0x341006
+        move.b  #0,0xA15107         /* clear RV */
+        move.w  (sp)+,sr
+        move.w  #0,0xA15120
+        bra     main_loop
+
+| (docs/11) the save. 0x0A: COMM2 = an index (0-255) -> COMM2 = sav_buf's byte. 0x0B: COMM2 = index << 8 | the byte ->
+| into sav_buf. 0x0C: sav_buf -> bank 31's first 256 odd bytes, with RV = 1 and W = 1 for a moment (the master in
+| SDRAM with its interrupts off, the slave held: main.c md_rv - the slave reads effects through window 7).
+sav_get:
+        moveq   #0,d1
+        move.b  0xA15123,d1
+        lea     sav_buf,a0
+        moveq   #0,d0
+        move.b  0(a0,d1.w),d0
+        move.w  d0,0xA15122
+        move.w  #0,0xA15120
+        bra     main_loop
+
+sav_put:
+        moveq   #0,d1
+        move.b  0xA15122,d1
+        lea     sav_buf,a0
+        move.b  0xA15123,0(a0,d1.w)
+        move.w  #0,0xA15120
+        bra     main_loop
+
+sav_commit:
+        move.w  sr,-(sp)
+        move.w  #0x2700,sr
+        move.b  #1,0xA15107         /* set RV */
+        move.w  #0xA000,0xA130F0    /* P + W: the cart takes writes (window 0 = bank 0, as at the start) */
+        move.b  #31,0xA130FF        /* window 7 = bank 31 */
+        lea     0x380001,a0
+        lea     sav_buf,a1
+        move.w  #255,d0
+0:      move.b  (a1)+,(a0)
+        addq.l  #2,a0
+        dbra    d0,0b
+        move.b  #14,0xA130FF        /* window 7 = bank 14 again */
+        move.w  #0x8000,0xA130F0    /* W off */
         move.b  #0,0xA15107         /* clear RV */
         move.w  (sp)+,sr
         move.w  #0,0xA15120
@@ -440,5 +497,9 @@ mdp_last:
         dc.w    0
 mdp_paused:
         dc.w    0
+| (docs/11) bank 31's first 256 odd bytes: the save record (main.c)
+        .global sav_buf
+sav_buf:
+        .space  256
 
         .align  4

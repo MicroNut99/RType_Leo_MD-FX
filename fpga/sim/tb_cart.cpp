@@ -295,7 +295,7 @@ int main(int argc, char** argv) {
     fprintf(stderr, "sram writes lost: %u\n", S.st_lost);
     const char* cn[3] = {"tiles", "sprites", "cpu"};
     for (int i = 0; i < 3; i++) fprintf(stderr, "psram %-7s %10u reads (%7.0f a frame), %.1f clocks on average, %u at most\n", cn[i], P.st_n[i], P.st_n[i] / (double)(frame ? frame : 1), P.st_n[i] ? P.st_wait[i] / (double)P.st_n[i] : 0.0, P.st_wmax[i]);
-    fprintf(stderr, "sprites (GA22): %u columns drawn, %u dropped at a line's end, the longest fetch %u clocks\n", G.st_cols, G.st_drop, G.st_wmax);
+    fprintf(stderr, "sprites (GA22): %u columns drawn (%u from the column cache), %u dropped at a line's end, the longest fetch %u clocks\n", G.st_cols, G.st_hits, G.st_drop, G.st_wmax);
     fprintf(stderr, "the core: started %d, pictures %d; the console checked %ld pictures through the window: %ld wrong (%ld pixels), %ld flagged cut (the last good one shown), %ld in the fixed palette, %ld packed\n", (int)t->on, pics_core, checked, bad_pics, bad_px, cut_pics, fixed_pics, packed_pics);
     if (cache_on) for (int i = 0; i < 2; i++) fprintf(stderr, "cache (%s): %ld reads; hits with 256 / 512 / 1024 entries: %.1f / %.1f / %.1f %%\n", i ? "sprites" : "tiles", cn_[i],
         100.0 * chit[i][0] / (cn_[i] ? cn_[i] : 1), 100.0 * chit[i][1] / (cn_[i] ? cn_[i] : 1), 100.0 * chit[i][2] / (cn_[i] ? cn_[i] : 1));
