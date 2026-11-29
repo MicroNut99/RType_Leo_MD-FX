@@ -1,7 +1,7 @@
 From 52b39ba0b8ad108fe47becc7d32efed61a335e38 Mon Sep 17 00:00:00 2001
 From: MicroNut99 <317976051+MicroNut99@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 19:02:35 -0800
-Subject: [PATCH 1/5] md/everdrive-pro: 'm92' - R-Type Leo MD-FX / Gun Force
+Subject: [PATCH 1/6] md/everdrive-pro: 'm92' - R-Type Leo MD-FX / Gun Force
  II's M92 core window as a replay of the core's RTL (M92_REPLAY), traps for
  cart ROM reads once it runs
 
@@ -267,7 +267,7 @@ index 0000000..9e992e8
 From b544ac4c2c92b9e73676a4047dd33793ac00a9de Mon Sep 17 00:00:00 2001
 From: MicroNut99 <317976051+MicroNut99@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 19:51:02 -0800
-Subject: [PATCH 2/5] m92: fit 8 (pause, reset, pokes, player 2), the effects'
+Subject: [PATCH 2/6] m92: fit 8 (pause, reset, pokes, player 2), the effects'
  banks counted apart, a time that never goes back
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -416,7 +416,7 @@ index 9e992e8..70b9566 100644
 From 6ce5b8128528c12600e9d029f47924ac7cb8f438 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 28 Nov 2026 20:04:35 -0800
-Subject: [PATCH 3/5] m92: the peek's registers (no game RAM in the replay:
+Subject: [PATCH 3/6] m92: the peek's registers (no game RAM in the replay:
  0xFFFF)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -445,7 +445,7 @@ index 70b9566..b39dbc1 100644
 From db985a0e9184d5b967278ff5973e994f382c6a0d Mon Sep 17 00:00:00 2001
 From: MicroNut99 <317976051+MicroNut99@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 21:13:40 -0800
-Subject: [PATCH 4/5] m92: the game's RAM (64 KB, M92_RAM dumps, pokes into it,
+Subject: [PATCH 4/6] m92: the game's RAM (64 KB, M92_RAM dumps, pokes into it,
  the peek from it), fits 9 and 10 (versions 0x0102 / 0x0103, the first line),
  bank 31 writes are the save
 
@@ -588,7 +588,7 @@ index b39dbc1..7b2db22 100644
 From 7eaf190264705177bf013855bc13103b1ffbf42d Mon Sep 17 00:00:00 2001
 From: MicroNut99 <317976051+MicroNut99@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 21:14:00 -0800
-Subject: [PATCH 5/5] Release notes and README: v1.15 (the M92 cart core of
+Subject: [PATCH 5/6] Release notes and README: v1.15 (the M92 cart core of
  R-Type Leo / Gunforce2 32X MD+FX, its game RAM, the save)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -626,6 +626,45 @@ index f9155db..5c7e451 100644
  > SEGA CD32X by MicroNut99 2026. The rest of this page is upstream ares' README.
  
  **ares** is a multi-system emulator that began development on October 14th, 2004.
+-- 
+2.43.0
+
+
+From eb5ba6b7ddb3f78950f8f62dd8385b750ba1c70e Mon Sep 17 00:00:00 2001
+From: MicroNut99 <317976051+MicroNut99@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 22:47:02 -0800
+Subject: [PATCH 6/6] m92: fit 10's registers 10-12 (GA22's counts) answer 0 in
+ the replay
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01QNgw6XXBYbC8DwJuCJrZMo
+---
+ ares/md/cartridge/board/m92fx/m92fx_board.h | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/ares/md/cartridge/board/m92fx/m92fx_board.h b/ares/md/cartridge/board/m92fx/m92fx_board.h
+index 7b2db22..90be138 100644
+--- a/ares/md/cartridge/board/m92fx/m92fx_board.h
++++ b/ares/md/cartridge/board/m92fx/m92fx_board.h
+@@ -11,7 +11,8 @@
+ //  M92_FIT=7|8|9|10    the core: fit 7 (version 0x0100: none of fit 8's pause, reset, pokes, player 2), fit 8 (0x0101),
+ //                      fit 9 (0x0102: + the load port's word 2, the picture's first line of 240 - R-Type Leo docs/09;
+ //                      the recording was made with it, so here it is only shown), fit 10 (0x0103, the default: GA22's
+-//                      column cache, docs/11 - inside the core, so nothing here changes but the version)
++//                      column cache, docs/11 - inside the core, so nothing here changes but the version; its
++//                      registers 10-12, GA22's counts, answer 0)
+ //Fit 8 (version 0x0101, docs/08): + 0x40180 / + 0x40182 paused / running (the replay stands still), + 0x40184 the core
+ //reset (the replay from its start), + 0x50000 + (a << 1) / + 0x4C000 + (v << 1) a poke (counted, the last shown), + 0x70000
+ //+ (b << 1) player 2's inputs (counted)
+@@ -182,6 +183,8 @@ struct M92Fx {
+         if(trace && (nPeek <= 8 || (nPeek & (nPeek - 1)) == 0)) fprintf(stderr, "[m92] peek 0x%05x = 0x%04x (%llu peeks)\n", 0xe0000 + pokeA * 2, v, (unsigned long long)nPeek);
+         break;
+       case 9: v = 0; break;
++      case 10: case 11: case 12: v = 0; break;   //(fit 10: GA22's counts - columns drawn, from its cache, lines short; the
++                                                 // replay has no GA22, so 0: the 32X's FULL line shows G0 H0 Q0 here)
+       default: v = 0;
+       }
+       return true;
 -- 
 2.43.0
 
