@@ -1,26 +1,23 @@
 // R-Type Leo MD-FX: the M92 core as the cart has it - MiSTer's core (m92.sv through fpga/m92_cart_patch.py, GA22
 // through fpga/ga22_cart_patch.py), its RAMs in the SRAM (m92_sram.sv, inside the patched m92), its ROMs in the two
-// PSRAM chips (m92_psram.sv). One clock: clk_sys (40 MHz) is also the core's clk_ram. No sound board (MD+ and the
-// 32X play the music and the effects): the main CPU's sound commands come out on snd_cmd / snd_wr.
+// PSRAM chips (m92_psram.sv), the picture for the 32X (m92_writer.sv) and the window in bank 26 (m92_window.sv).
+// One clock: clk_sys (40 MHz) is also the core's clk_ram. The core is held in reset until the window starts it.
+// No sound board (MD+ and the 32X play the music and the effects): the sound commands go to the window's log.
 // Written for this port (GPL-2.0-or-later, as the MiSTer core it serves).
 import m92_pkg::*;
 
 module m92_cart_top (
     input clk_sys,
-    input reset_n,
-    input board_cfg_t board_cfg,
+    input reset,                     // the cart's reset (the mapper's, in the menu)
 
+    // the cart's bus (the bank applied: the byte address in the 16 MB space)
+    input [23:0] bus_addr, input bus_ce, input bus_oe, input bus_we, input [15:0] bus_data,
+    output [15:0] map_do, output ours, output armed, output on,
+
+    // the core's picture as it comes out (the bench compares the 32X's picture with it)
     output ce_pix,
     output [7:0] R, output [7:0] G, output [7:0] B,
     output HSync, output VSync, output HBlank, output VBlank,
-
-    input [3:0] coin,
-    input [3:0] start_buttons,
-    input [9:0] p1_input,
-    input [9:0] p2_input,
-    input [23:0] dip_sw,
-    input pause_rq,
-
     output [7:0] snd_cmd,
     output snd_wr,
 
@@ -34,14 +31,24 @@ module m92_cart_top (
 wire [24:0] bg_a, sp_a, cpu_a;
 wire bg_req, sp_req, cpu_req, bg_rdy, sp_rdy, cpu_rdy;
 wire [31:0] bg_d; wire [63:0] sp_d, cpu_d;
+wire [14:0] rgb15;
+wire [17:0] w_addr, c_addr; wire [15:0] w_data, c_data; wire w_req, w_ack, c_req, c_ack;
+wire [8:0] cfg_board; wire [23:0] cfg_dip;
+wire [11:0] pad; wire [1:0] lock, front; wire [15:0] front_frame, frames; wire [7:0] lost;
+
+localparam [17:0] B0 = 18'h12000, B1 = 18'h1C400, B2 = 18'h26800;
+
+reg [3:0] rs;                         // the core's reset: the cart's, or not started
+always_ff @(posedge clk_sys) rs <= {rs[2:0], ~reset & on};
+wire core_rst_n = rs[3];
 
 m92 core(
     .clk_sys(clk_sys), .clk_ram(clk_sys),
-    .reset_n(reset_n), .ce_pix(ce_pix), .board_cfg(board_cfg), .z80_reset_n(1'b1),
+    .reset_n(core_rst_n), .ce_pix(ce_pix), .board_cfg(board_cfg_t'(cfg_board)), .z80_reset_n(1'b1),
     .R(R), .G(G), .B(B), .HSync(HSync), .VSync(VSync), .HBlank(HBlank), .VBlank(VBlank),
     .AUDIO_L(), .AUDIO_R(),
-    .coin(coin), .start_buttons(start_buttons), .p1_input(p1_input), .p2_input(p2_input), .p3_input(10'd0), .p4_input(10'd0),
-    .dip_sw(dip_sw), .pause_rq(pause_rq), .cpu_paused(), .cpu_turbo(1'b0), .sample_attn(2'd0),
+    .coin({3'd0, pad[11]}), .start_buttons({3'd0, pad[10]}), .p1_input(pad[9:0]), .p2_input(10'd0), .p3_input(10'd0), .p4_input(10'd0),
+    .dip_sw(cfg_dip), .pause_rq(1'b0), .cpu_paused(), .cpu_turbo(1'b0), .sample_attn(2'd0),
     .sdr_sprite_addr(sp_a), .sdr_sprite_dout(sp_d), .sdr_sprite_req(sp_req), .sdr_sprite_rdy(sp_rdy), .sdr_sprite_refresh(),
     .sdr_bg_addr(bg_a), .sdr_bg_dout(bg_d), .sdr_bg_req(bg_req), .sdr_bg_rdy(bg_rdy),
     .sdr_cpu_addr(cpu_a), .sdr_cpu_dout(cpu_d), .sdr_cpu_req(cpu_req), .sdr_cpu_rdy(cpu_rdy),
@@ -52,18 +59,41 @@ m92 core(
     .hs_address(20'd0), .hs_din(8'd0), .hs_dout(), .hs_write(1'b0), .hs_read(1'b0),
     .dbg_en_layers(3'b111), .dbg_solid_sprites(1'b0), .en_sprites(1'b1), .en_audio_filters(1'b0), .sprite_freeze(1'b0),
     .snd_cmd(snd_cmd), .snd_wr(snd_wr),
+    .rgb15(rgb15),
+    .sram_w_addr(w_addr), .sram_w_data(w_data), .sram_w_req(w_req), .sram_w_ack(w_ack),
+    .sram_c_addr(c_addr), .sram_c_req(c_req), .sram_c_data(c_data), .sram_c_ack(c_ack),
     .sram_a(sram_a), .sram_dq_o(sram_dq_o), .sram_dq_oe(sram_dq_oe), .sram_we_n(sram_we_n), .sram_be_n(sram_be_n),
     .sram_dq_i(sram_dq_i)
 );
 
 m92_psram roms(
-    .clk(clk_sys), .reset(~reset_n),
+    .clk(clk_sys), .reset(~core_rst_n),
     .bg_addr(bg_a), .bg_req(bg_req), .bg_dout(bg_d), .bg_rdy(bg_rdy),
     .sp_addr(sp_a), .sp_req(sp_req), .sp_dout(sp_d), .sp_rdy(sp_rdy),
     .cpu_addr(cpu_a), .cpu_req(cpu_req), .cpu_dout(cpu_d), .cpu_rdy(cpu_rdy),
     .ps0_addr(ps0_addr), .ps0_oe(ps0_oe), .ps0_dato(ps0_dato),
     .ps1_addr(ps1_addr), .ps1_oe(ps1_oe), .ps1_dato(ps1_dato),
     .st_wait(), .st_wmax(), .st_n()
+);
+
+// the sound command's edge (the CPU's I/O write lasts several clocks)
+reg snd_p; always_ff @(posedge clk_sys) snd_p <= snd_wr;
+
+m92_writer #(.BASE0(B0), .BASE1(B1), .BASE2(B2)) writer(
+    .clk(clk_sys), .reset(~core_rst_n),
+    .ce_pix(ce_pix), .rgb(rgb15), .hblank(HBlank), .vblank(VBlank),
+    .w_addr(w_addr), .w_data(w_data), .w_req(w_req), .w_ack(w_ack),
+    .lock(lock), .front(front), .front_frame(front_frame), .frames(frames), .lost(lost)
+);
+
+m92_window window(
+    .clk(clk_sys), .reset(reset),
+    .bus_addr(bus_addr), .bus_ce(bus_ce), .bus_oe(bus_oe), .bus_we(bus_we), .bus_data(bus_data),
+    .map_do(map_do), .ours(ours), .armed(armed), .on(on), .cfg_board(cfg_board), .cfg_dip(cfg_dip),
+    .pad(pad), .lock(lock), .front(front), .front_frame(front_frame), .frames(frames), .lost(lost),
+    .snd_cmd(snd_cmd), .snd_wr(snd_wr & ~snd_p),
+    .base0(B0), .base1(B1), .base2(B2),
+    .c_addr(c_addr), .c_req(c_req), .c_data(c_data), .c_ack(c_ack)
 );
 
 endmodule

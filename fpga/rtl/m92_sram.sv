@@ -9,6 +9,9 @@
 //   CPU0/CPU1  the V33's work RAM, 32 K words (both bytes in one word)      SRAM words 0x00000-0x07FFF
 //   VRAM       GA23's video RAM, 32 K words                                 SRAM words 0x08000-0x0FFFF
 //   BUFRAM     GA21's sprite / palette buffer, 8 K words                    SRAM words 0x10000-0x11FFF
+// Two more ports, served in the clocks the core's three leave free (the core uses about one in eight): the picture
+// writer's (m92_writer.sv, its words held until taken: w_ack) and the console's (the 32X's reads through the window:
+// a word asked for, c_ack with its data a clock after its turn).
 module m92_sram #(
     // each port's deadline: the clocks its data may take (the earliest deadline goes first, ties CPU, buffer, VRAM)
     parameter [7:0] D_CPU = 8'd1,      // the CPU takes its data 2 clocks after its address when it catches up
@@ -23,6 +26,9 @@ module m92_sram #(
     input [14:0] vram_addr, input vram_we, input [15:0] vram_din, output reg [15:0] vram_q,
     input [12:0] buf_addr, input buf_we, input [15:0] buf_din, output reg [15:0] buf_q,
     input buf_live,                      // GA21 copying, or the CPU at the buffer: otherwise nobody reads buf_q
+
+    input [17:0] w_addr, input [15:0] w_data, input w_req, output reg w_ack,
+    input [17:0] c_addr, input c_req, output reg [15:0] c_data, output reg c_ack,
 
     output reg [17:0] sram_a,
     output reg [15:0] sram_dq_o,
@@ -52,6 +58,7 @@ reg [12:0] l_buf_a; reg l_buf_we; reg [15:0] l_buf_d;
 
 // the access in the SRAM this clock: whose, and a read or not
 reg [1:0] f_port; reg f_read; reg f_valid;
+reg f_con, c_busy;          // the console's read on the pins; its request taken (c_req stays up until c_ack)
 
 wire [17:0] a_cpu = {3'b000, cpu_addr};
 wire [17:0] a_vram = {3'b001, vram_addr};
@@ -109,7 +116,7 @@ always_ff @(posedge clk) begin
     if (reset) begin
         for (i = 0; i < 3; i = i + 1) begin p_pend[i] <= 1'b0; p_reread[i] <= 1'b0; st_req[i] <= 0; st_wait[i] <= 0; st_wmax[i] <= 0; end
         st_lost <= 0;
-        f_valid <= 1'b0; sram_we_n <= 1'b1; sram_dq_oe <= 1'b0;
+        f_valid <= 1'b0; sram_we_n <= 1'b1; sram_dq_oe <= 1'b0; w_ack <= 1'b0; c_ack <= 1'b0; f_con <= 1'b0; c_busy <= 1'b0;
         l_cpu_a <= 15'h7fff; l_vram_a <= 15'h7fff; l_buf_a <= 13'h1fff; w_buf_a <= 13'h1fff; w_cpu_a <= 15'h7fff;
     end else begin
         // the read that ran last clock: its data is on the pins now
@@ -148,6 +155,16 @@ always_ff @(posedge clk) begin
         f_valid <= pick_ok;
         f_port <= pick;
         sram_we_n <= 1'b1; sram_dq_oe <= 1'b0;
+        w_ack <= 1'b0; c_ack <= 1'b0; f_con <= 1'b0;
+        if (f_con) begin c_data <= sram_dq_i; c_ack <= 1'b1; end
+        if (!pick_ok) begin
+            // a free clock: the console's read, else the writer's word
+            if (c_req && !c_busy) begin sram_a <= c_addr; sram_be_n <= 2'b00; f_con <= 1'b1; c_busy <= 1'b1; end
+            else if (w_req && !w_ack) begin
+                sram_a <= w_addr; sram_we_n <= 1'b0; sram_dq_oe <= 1'b1; sram_dq_o <= w_data; sram_be_n <= 2'b00; w_ack <= 1'b1;
+            end
+        end
+        if (!c_req) c_busy <= 1'b0;
         if (pick_ok) begin
             st_wait[pick] <= st_wait[pick] + k_age;
             if (k_age > st_wmax[pick]) st_wmax[pick] <= k_age;

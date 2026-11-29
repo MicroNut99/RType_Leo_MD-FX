@@ -23,7 +23,12 @@ if not plain:
     output [7:0] snd_cmd,
     output snd_wr,
 
-    // the cart's SRAM (m92_sram.sv)
+    // the picture (m92_writer.sv): the core's colour, BGR555
+    output [14:0] rgb15,
+
+    // the cart's SRAM (m92_sram.sv), and its two other ports: the picture writer's and the console's
+    input [17:0] sram_w_addr, input [15:0] sram_w_data, input sram_w_req, output sram_w_ack,
+    input [17:0] sram_c_addr, input sram_c_req, output [15:0] sram_c_data, output sram_c_ack,
     output [17:0] sram_a,
     output [15:0] sram_dq_o,
     output sram_dq_oe,
@@ -78,6 +83,8 @@ if not plain: rep('''eeprom_28C64 eeprom(''', '''m92_sram cart_sram(
     .buf_din(bufram_data),
     .buf_q(bufram_q),
     .buf_live(dma_busy | buffer_memrq),
+    .w_addr(sram_w_addr), .w_data(sram_w_data), .w_req(sram_w_req), .w_ack(sram_w_ack),
+    .c_addr(sram_c_addr), .c_req(sram_c_req), .c_data(sram_c_data), .c_ack(sram_c_ack),
     .sram_a(sram_a),
     .sram_dq_o(sram_dq_o),
     .sram_dq_oe(sram_dq_oe),
@@ -87,6 +94,7 @@ if not plain: rep('''eeprom_28C64 eeprom(''', '''m92_sram cart_sram(
     .st_req(), .st_wait(), .st_wmax(), .st_lost()
 );
 
+assign rgb15 = rgb_color[14:0];
 assign snd_cmd = cpu_mem_out[7:0];
 assign snd_wr = IOWR & (cpu_word_addr[7:0] == 8'h00);
 
