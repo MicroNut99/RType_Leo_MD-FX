@@ -6,6 +6,10 @@
 // locked and read through the window a word every TB_CON_T clocks, its runs decoded and compared with the core's own
 // picture of that frame (224 lines from line 8) - the whole path, writer, SRAM, window.
 // Usage: tb_cart <image.sdr> <frames> [ppm_every] [outdir]      env: TB_PS_T, TB_PLAY (1, 2), TB_CONSOLE, TB_CON_T
+// TB_DUMP=<file> (docs/07): each picture the writer publishes (its buffer's words, from the SRAM model) and each sound
+// command, with the clock since the core's start - the ares model's replay (ares_android branch m92: m92fx/). Records,
+// little-endian: 'M92P' u64 clock, u16 front_frame, frames, front, 0, then 0x100 palette words, 4 info words and the
+// 0x100 + n words of the frame buffer's image; 'M92S' u64 clock, u16 command. TB_DUMP_FROM=<frame>: from that frame on.
 #include "Vm92_cart_top.h"
 #include "Vm92_cart_top___024root.h"
 #include "Vm92_cart_top__Syms.h"
@@ -67,6 +71,7 @@ int main(int argc, char** argv) {
     push(W | 0x413FE, true, 0x324B, 12, 0); push(W | 0x000000, false, 0, 6, 0);       // its low half
     push(W | 0x40080, false, 0, 12, 0);                                               // the start
     bool cache_on = getenv("TB_CACHE") != nullptr;
+    FILE* dumpf = getenv("TB_DUMP") ? fopen(getenv("TB_DUMP"), "wb") : nullptr; long clk_on = -1, d_at = -1; int d_ff = -1; int dump_from = getenv("TB_DUMP_FROM") ? atoi(getenv("TB_DUMP_FROM")) : 0; long d_n = 0, d_w = 0;
     std::vector<uint32_t> ctag[2][3]; long chit[2][3] = {{0}}, cn_[2] = {0, 0};
     for (int i = 0; i < 2; i++) for (int k = 0; k < 3; k++) ctag[i][k].assign(256u << k, 0xffffffff);
     int pics_core = 0;                              // the core's pictures since its start (the writer's numbering: its
@@ -76,7 +81,7 @@ int main(int argc, char** argv) {
     // the console's state: 0 idle, 1 reading the registers, 2 locked, reading a picture
     int steal_n = getenv("TB_STEAL") ? atoi(getenv("TB_STEAL")) : 0; int stl_left[2] = {0, 0}; long n_steal = 0;
     uint32_t q_bg = 0, q_sp = 0, q_cpu = 0; long n_chk = 0, n_badrom = 0;
-    int c_front_locked = 0; long fixed_pics = 0;
+    int c_front_locked = 0; long fixed_pics = 0, packed_pics = 0;
     int cs = 0; int c_front = -1, c_frame = 0, c_n = 0; std::vector<uint16_t> c_buf; long checked = 0, bad_pics = 0, bad_px = 0, cut_pics = 0; int last_checked = -1;
     while (frame < frames) {
         t->clk_sys = 1; t->eval();
@@ -159,7 +164,13 @@ int main(int argc, char** argv) {
                         // decode, then compare with the core's pictures c_frame - 1, c_frame, c_frame + 1 (the last two
                         // only to tell a numbering slip from a wrong picture)
                         std::vector<uint16_t> dec(320 * 224, 0xffff); bool shortline = false;
-                        for (int yy = 0; yy < 224; yy++) {
+                        static const uint32_t BBk[3] = {0x12000, 0x1C400, 0x26800};
+                        const bool packed = (sram[BBk[c_front_locked] + 0x103] & 4) != 0;     // (docs/07: 8 bits a pixel)
+                        if (packed) { packed_pics++;
+                            for (int yy = 0; yy < 224; yy++) { int off = c_buf[0x100 + yy] - 0x100;
+                                for (int k = 0; k < 160; k++) { uint16_t w = 0x200 + off + k < (int)c_buf.size() ? c_buf[0x200 + off + k] : 0;
+                                    dec[yy * 320 + 2 * k] = c_buf[w >> 8] & 0x7fff; dec[yy * 320 + 2 * k + 1] = c_buf[w & 0xff] & 0x7fff; } } }
+                        else for (int yy = 0; yy < 224; yy++) {
                             int off = c_buf[0x100 + yy] - 0x100, xx = 0;
                             while (xx < 320 && 0x200 + off < (int)c_buf.size()) {
                                 uint16_t w = c_buf[0x200 + off++]; int len = (w >> 8) + 1; uint16_t col = c_buf[w & 0xff] & 0x7fff;
@@ -198,6 +209,24 @@ int main(int argc, char** argv) {
                     }
                 }
             }
+        }
+        // TB_DUMP: a picture published (the writer's front changed), a sound command
+        if (dumpf && t->on && frame >= dump_from) {
+            auto& T = t->rootp->vlSymsp->TOP__m92_cart_top;
+            if (clk_on < 0) clk_on = clk;
+            // (dumped 16 clocks after the front changed: the SRAM's last write reaches the chip a few clocks after its ack)
+            if (T.front != 3 && (int)T.front_frame != d_ff && d_at < 0) d_at = clk + 16;
+            if (d_at >= 0 && clk >= d_at) {
+                d_at = -1; d_ff = T.front_frame;
+                static const uint32_t BBd[3] = {0x12000, 0x1C400, 0x26800};
+                uint32_t b0 = BBd[T.front & 3]; uint16_t n = sram[b0 + 0x100];
+                uint64_t c = clk - clk_on; uint16_t hd[4] = {(uint16_t)T.front_frame, (uint16_t)T.frames, (uint16_t)T.front, 0};
+                fwrite("M92P", 1, 4, dumpf); fwrite(&c, 8, 1, dumpf); fwrite(hd, 2, 4, dumpf);
+                fwrite(&sram[b0], 2, 0x100, dumpf); fwrite(&sram[b0 + 0x100], 2, 4, dumpf);
+                uint32_t nw = 0x100u + (n <= 40960 ? n : 0); fwrite(&sram[b0 + 0x200], 2, nw, dumpf);
+                d_n++; d_w += nw;
+            }
+            if (t->snd_wr && !pwr) { uint64_t c = clk - clk_on; uint16_t cmd = t->snd_cmd; fwrite("M92S", 1, 4, dumpf); fwrite(&c, 8, 1, dumpf); fwrite(&cmd, 2, 1, dumpf); }
         }
         // the sound commands
         bool w = t->snd_wr;
@@ -251,10 +280,11 @@ int main(int argc, char** argv) {
     const char* cn[3] = {"tiles", "sprites", "cpu"};
     for (int i = 0; i < 3; i++) fprintf(stderr, "psram %-7s %10u reads (%7.0f a frame), %.1f clocks on average, %u at most\n", cn[i], P.st_n[i], P.st_n[i] / (double)(frame ? frame : 1), P.st_n[i] ? P.st_wait[i] / (double)P.st_n[i] : 0.0, P.st_wmax[i]);
     fprintf(stderr, "sprites (GA22): %u columns drawn, %u dropped at a line's end, the longest fetch %u clocks\n", G.st_cols, G.st_drop, G.st_wmax);
-    fprintf(stderr, "the core: started %d, pictures %d; the console checked %ld pictures through the window: %ld wrong (%ld pixels), %ld flagged cut (the last good one shown), %ld in the fixed palette\n", (int)t->on, pics_core, checked, bad_pics, bad_px, cut_pics, fixed_pics);
+    fprintf(stderr, "the core: started %d, pictures %d; the console checked %ld pictures through the window: %ld wrong (%ld pixels), %ld flagged cut (the last good one shown), %ld in the fixed palette, %ld packed\n", (int)t->on, pics_core, checked, bad_pics, bad_px, cut_pics, fixed_pics, packed_pics);
     if (cache_on) for (int i = 0; i < 2; i++) fprintf(stderr, "cache (%s): %ld reads; hits with 256 / 512 / 1024 entries: %.1f / %.1f / %.1f %%\n", i ? "sprites" : "tiles", cn_[i],
         100.0 * chit[i][0] / (cn_[i] ? cn_[i] : 1), 100.0 * chit[i][1] / (cn_[i] ? cn_[i] : 1), 100.0 * chit[i][2] / (cn_[i] ? cn_[i] : 1));
     fprintf(stderr, "ROM answers checked against the image: %ld, wrong %ld; the mapper took a chip %ld times (%u words read again)\n", n_chk, n_badrom, n_steal, P.st_steals);
+    if (dumpf) { fclose(dumpf); fprintf(stderr, "TB_DUMP: %ld pictures, %ld words\n", d_n, d_w); }
     fprintf(stderr, "%d frames, %ld clocks\n", frame, clk);
     delete t; return 0;
 }

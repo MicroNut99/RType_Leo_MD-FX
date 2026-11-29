@@ -19,3 +19,9 @@ _to_delete/
 music/
 *.mp3
 fpga/fit4/gen/
+# the 32X program's builds (m92x/) and the core's recordings for ares (fpga/sim TB_DUMP)
+*.32x
+*.elf
+*.o
+*.map
+*.m92
