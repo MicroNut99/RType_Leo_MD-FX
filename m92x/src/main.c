@@ -158,7 +158,8 @@ static int primed = 1;                                              /* (the menu
 static int smooth;                                                  /* (docs/09, the menu's SMOOTH: 0 off, 1 each picture 2 blanks,
                                                                        2 AUTO - docs/12: 2 blanks only while the copies are too long for 1) */
 static int smooth_auto;                                             /* (AUTO's choice for this second) */
-static uint32_t flip_t, held[3], zlate;                                    /* (docs/12) pictures held 1, 2, 3+ blanks this second */
+static uint32_t flip_t, held[3];                                    /* (docs/12) pictures held 1, 2, 3+ blanks this second */
+static uint32_t zlate;                                              /* (docs/17) pictures whose palette or line table read back different */
 static void flip(void)                                              /* show the other buffer at the next blank */
 {
     /* SMOOTH: a copy of about a frame shows some pictures one blank and some two - the motion jerks; held to two blanks
@@ -798,8 +799,28 @@ int main(void)
         if (ncol > 255) ncol = 255;
         const int n16 = (0x100 + n + 7) >> 3;
         const int np = (ncol + 8) >> 3;                             /* (docs/12: the colours used, not all 256) */
-        if (primed) { m92_copy_blkp((const void *)(WIN_C + P_PAL), pal, np); m92_copy_blkp((const void *)(WIN_C + P_IMG), FB, n16); }
-        else { m92_copy_blk((const void *)(WIN_C + P_PAL), pal, np); m92_copy_blk((const void *)(WIN_C + P_IMG), FB, n16); }
+        /* (docs/17) the palette word by word past the cache, read until two passes agree: on the console (V07-V10 videos,
+           every flagged picture's status line the same as its neighbours') a line's first word sometimes comes back as
+           the old line's - Mega Man X's docs/12 - and one palette word wrong recolours the whole picture */
+        {
+            int bad = 0;
+            for (int i = 0; i < np * 8; i++) pal[i] = M_R(P_PAL + 2 * i);
+            for (int pass = 0; pass < 6; pass++) {
+                int d = 0;
+                for (int i = 0; i < np * 8; i++) { const uint16_t v = M_R(P_PAL + 2 * i); if (v != pal[i]) { pal[i] = v; d = 1; } }
+                if (!d) break;
+                bad = 1;
+            }
+            zlate += (uint32_t)bad;
+        }
+        if (primed) m92_copy_blkp((const void *)(WIN_C + P_IMG), FB, n16);
+        else m92_copy_blk((const void *)(WIN_C + P_IMG), FB, n16);
+        {   /* (docs/17) the line table (the picture's first 224 words) read again past the cache: a wrong one is a line from
+               the wrong place */
+            int bad = 0;
+            for (int i = 0; i < 224; i++) { const uint16_t v = M_R(P_IMG + 2 * i); if (v != FB[i]) { const uint16_t v2 = M_R(P_IMG + 2 * i); if (v2 == v) FB[i] = v; bad = 1; } }
+            zlate += (uint32_t)bad;
+        }
         copy_now = WDT_N;
         copy_sum += copy_now; copy_words += (uint32_t)(np + n16) << 3;
         if (fitn >= 10) for (int k = 0; k < 3; k++) { const uint16_t v = M_R(R_DG(k)); dg_acc[k] += (uint16_t)(v - dg_last[k]); dg_last[k] = v; }
@@ -857,9 +878,6 @@ int main(void)
             cram[0] = 0;
             for (int i = 1; i <= ncol; i++) cram[i] = pal[i];
             if (status && ncol < 255) cram[255] = 0x7FFF;
-            /* (docs/16) the colours must land in the swap's blank: Z counts the pictures whose colour write ended after it
-               (shown only when not 0) - a video of the status line then says whether the wrong colours are this */
-            if (!(MARS_VDP_FBCTL & MARS_VDP_VBLK)) zlate++;
         }
     }
     return 0;
