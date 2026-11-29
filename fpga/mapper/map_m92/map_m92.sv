@@ -39,13 +39,25 @@ module map_m92(
 	wire [4:0] clk40_v;
 	altpll #(
 		.bandwidth_type("AUTO"), .clk0_divide_by(5), .clk0_duty_cycle(50), .clk0_multiply_by(4), .clk0_phase_shift("0"),
+		.clk1_divide_by(5), .clk1_duty_cycle(50), .clk1_multiply_by(4), .clk1_phase_shift("6250"),
 		.compensate_clock("CLK0"), .inclk0_input_frequency(20000), .intended_device_family("Cyclone IV E"),
 		.lpm_type("altpll"), .operation_mode("NORMAL"), .pll_type("AUTO"),
-		.port_clk0("PORT_USED"), .port_clk1("PORT_UNUSED"), .port_clk2("PORT_UNUSED"), .port_clk3("PORT_UNUSED"),
+		.port_clk0("PORT_USED"), .port_clk1("PORT_USED"), .port_clk2("PORT_UNUSED"), .port_clk3("PORT_UNUSED"),
 		.port_clk4("PORT_UNUSED"), .port_clk5("PORT_UNUSED"), .port_locked("PORT_USED"), .port_inclk0("PORT_USED"),
 		.width_clock(5)
 	) pll_inst (.inclk({1'b0, clk}), .clk(clk40_v), .locked(pll_locked));
 	assign clk40 = clk40_v[0];
+	// (fit 12, docs/21) THE SRAM'S WRITE PULSE. Until fit 11 the write enable, the address and the data all left
+	// flip-flops on the same edge; the pins' measured delays (report_datasheet, fits 10b and 11) let the enable fall up
+	// to 4 ns before the address had settled and rise up to 3 ns after it had gone: a write could touch the word
+	// before or the word after. Now the enable is low only in the middle of the clock: a gate high from 6.25 to
+	// 18.75 ns (two flip-flops on the PLL's second output, 40 MHz a quarter clock late), the address and the data
+	// around it for the whole 25.
+	wire clk40q = clk40_v[1];
+	reg wg_p = 1'b0, wg_n = 1'b0;
+	always @(posedge clk40q) wg_p <= ~wg_p;
+	always @(negedge clk40q) wg_n <= wg_p;
+	wire wgate = wg_p ^ wg_n;
 
 	// the cart's reset into the core's clock
 	reg [2:0] rst_s;
@@ -78,7 +90,7 @@ module map_m92(
 		c_rom0.addr = p0_a; c_rom0.dati = 16'd0; c_rom0.oe = p0_oe; c_rom0.we_lo = 1'b0; c_rom0.we_hi = 1'b0;
 		c_rom1.addr = p1_a; c_rom1.dati = 16'd0; c_rom1.oe = p1_oe; c_rom1.we_lo = 1'b0; c_rom1.we_hi = 1'b0;
 		c_sram.addr = {4'd0, sr_a, 1'b0}; c_sram.dati = sr_dq; c_sram.oe = sr_we_n;
-		c_sram.we_lo = !sr_we_n & !sr_be_n[0]; c_sram.we_hi = !sr_we_n & !sr_be_n[1];
+		c_sram.we_lo = !sr_we_n & !sr_be_n[0] & wgate; c_sram.we_hi = !sr_we_n & !sr_be_n[1] & wgate;
 	end
 
 	always_comb begin

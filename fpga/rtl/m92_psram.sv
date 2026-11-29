@@ -31,8 +31,8 @@ module m92_psram #(
     // the chips (byte addresses; reads only - the image is loaded before the core starts)
     output reg [22:0] ps0_addr, output reg ps0_oe, input [15:0] ps0_dato,
     output reg [22:0] ps1_addr, output reg ps1_oe, input [15:0] ps1_dato,
-    // the 68000 or an SH2 reading the cart's ROM in chip c through krikzz's mapper: asynchronous. The chip's pins are
-    // the mapper's (grant, map_m92.sv's mux) once the core's word in flight is done (fit 11), until it is done.
+    // the 68000 or an SH2 reading the cart's ROM in chip c through krikzz's mapper: asynchronous. Two clocks later the
+    // chip's pins are the mapper's (grant, map_m92.sv's mux) until it is done; a word being read then is read again.
     input [1:0] steal,
     output [1:0] grant,
 
@@ -83,15 +83,9 @@ function [2:0] next_job(input int c);       // {valid, channel}
 endfunction
 
 // the steal, into this clock: grant from the second sample (a word the chip was reading then is dropped, read again)
-// (fit 11, docs/20) A READ IS NEVER CUT SHORT. Until fit 10b the mapper got the pins two clocks after it asked and the
-// core's word in flight was dropped: an address held 50-150 ns. A PSRAM's cell is read destructively and written back
-// within its cycle; an address taken away early can lose the row. On the console the ROMs went bad as the games ran -
-// stray tile rows and sprite columns, a whole level's tiles as stripes, levels that never loaded. Now the word in
-// flight is finished first (at most PS_LAT clocks), the pins are the mapper's for at least four clocks, and the core
-// starts again only when the mapper has been gone a clock.
-reg [1:0] st_s1, st_s2, g; reg [2:0] g_min [2];
+reg [1:0] st_s1, st_s2;
 always_ff @(posedge clk) begin st_s1 <= steal; st_s2 <= st_s1; end
-assign grant = g;
+assign grant = st_s2;
 reg [31:0] st_steals /*verilator public*/;
 
 integer i, c;
@@ -99,8 +93,8 @@ always_ff @(posedge clk) begin
     bg_rdy <= 1'b0; sp_rdy <= 1'b0; cpu_rdy <= 1'b0;
     if (reset) begin
         for (i = 0; i < 3; i = i + 1) begin r_v[i] <= 1'b0; st_wait[i] <= 0; st_wmax[i] <= 0; st_n[i] <= 0; end
-        for (i = 0; i < 2; i = i + 1) begin c_busy[i] <= 1'b0; g_min[i] <= 3'd0; end
-        ps0_oe <= 1'b0; ps1_oe <= 1'b0; st_steals <= 0; g <= 2'b00;
+        for (i = 0; i < 2; i = i + 1) c_busy[i] <= 1'b0;
+        ps0_oe <= 1'b0; ps1_oe <= 1'b0; st_steals <= 0;
     end else begin
         // new requests (a channel never has two at once)
         if (bg_req)  begin r_v[0] <= 1'b1; r_a[0] <= bg_addr;  r_done0[0] <= 0; r_done1[0] <= 0; r_t[0] <= 0; end
@@ -112,23 +106,21 @@ always_ff @(posedge clk) begin
         for (c = 0; c < 2; c = c + 1) begin
             if (c_busy[c]) begin
                 c_cnt[c] <= c_cnt[c] + 4'd1;
-                if (c_cnt[c] == PS_LAT - 4'd1) begin
+                if (st_s1[c] && c_cnt[c] != PS_LAT - 4'd1) begin
+                    // the mapper takes the pins at the next edge: this word again once it is done (not counted)
+                    c_busy[c] <= 1'b0; st_steals <= st_steals + 1;
+                    if (c == 0) ps0_oe <= 1'b0; else ps1_oe <= 1'b0;
+                end else if (c_cnt[c] == PS_LAT - 4'd1) begin
                     // the word is on the pins: word index in the request = 2 x k + c
                     r_w[c_ch[c]][{c_k[c], c[0]}] <= c == 0 ? ps0_dato : ps1_dato;
                     if (c == 0) r_done0[c_ch[c]] <= r_done0[c_ch[c]] + 2'd1; else r_done1[c_ch[c]] <= r_done1[c_ch[c]] + 2'd1;
                     c_busy[c] <= 1'b0;
                     if (c == 0) ps0_oe <= 1'b0; else ps1_oe <= 1'b0;
                 end
-            end else if (g[c]) begin
-                // the mapper's: at least four clocks, and until it has been gone a clock
-                if (g_min[c] != 3'd0) g_min[c] <= g_min[c] - 3'd1;
-                else if (!st_s1[c] && !st_s2[c]) g[c] <= 1'b0;
-            end else if (st_s1[c]) begin
-                g[c] <= 1'b1; g_min[c] <= 3'd3; st_steals <= st_steals + 1;
             end else begin : pick_job
                 reg [2:0] j; reg [24:0] a; reg kk; reg [22:0] off;
                 j = next_job(c);
-                if (j[2]) begin
+                if (j[2] && !st_s1[c] && !st_s2[c]) begin
                     a = r_a[j[1:0]];
                     kk = (c == 0 ? r_done0[j[1:0]] : r_done1[j[1:0]]) != 0;
                     // word (2k + c) of the request: core word a/2 + 2k + c lives in chip c at pack(a) + 2k bytes

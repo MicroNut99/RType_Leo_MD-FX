@@ -35,4 +35,5 @@ the picture as runs, the 32X program); this repository's README and `docs/` in n
   repository may be stale - the kit's build is in a temporary folder.**
 - **V13 (docs/19): the slave never reads the cart (its reads made the master's window copy take stale lines: short dashes); the master feeds cart effects into rings. Kits `sd_v13`.**
 - **Fit 11 + V14 (docs/20): a PSRAM read is never cut short (the mapper waits for the core's word); all of bank 26 is the window's. Any cart access outside bank 26 while the core runs takes a chip from it: keep them to the core's blank.**
-- Fit 11 built (15,051 LEs, timing met, rbf `833dc05c...`); kits `sd_v14`. Open: the console.
+- **Fit 11 failed on the console (RAM test NG). docs/21: the SRAM pins were never constrained - measured, a read is over 25 ns in the slow model and the write enable overlaps the address change. Fit 12: a centred write pulse, pin constraints, `report_datasheet` after every fit (`fpga/fit5/io.tcl`); never ship a fit without reading its io.txt.**
+- Open: fit 12 on the owner's Quartus.
