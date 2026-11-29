@@ -13,6 +13,7 @@ The M92 core lives here (`fpga/`) and is shared with [GunForce 2 32X CD-FX](http
 | [docs/03](docs/03_M0_SOUND.md), 28 Nov 2026 | M0: the sound commands in MAME (`tools/m0/`) | 10 music commands, each matched to its track; 98 effects; the sound CPU answers 0x20 with 0x00 / 0x13 in turn |
 | [docs/04](docs/04_M1_THE_BENCH_AND_THE_SRAM.md), 28 Nov 2026 | M1: the core on a Verilator bench (`fpga/sim`); its RAMs in the cart's SRAM (`fpga/rtl/m92_sram.sv`) | 1,000 frames of the attract mode equal to the core as MiSTer has it |
 | [docs/05](docs/05_M1_THE_PSRAM_GA22_AND_FIT_4.md), 28 Nov 2026 | M1: the ROMs in the two PSRAM chips (`m92_psram.sv`), a GA22 that waits for them, the SRAM fixed for play; fit 4 | 728 frames of play equal to MiSTer's core; **fit 4: 11,343 LEs (74 %), 33 M9K, 40 MHz met (+3.4 ns)** |
+| [docs/06](docs/06_M2_THE_WHOLE_CART_FIT_6.md), 28 Nov 2026 | M2: the whole cart - krikzz's map_ssf + the core, the picture writer, the window; fit 6 | **14,862 LEs (96 %), 45 M9K, timing met**; 1,497 pictures read back through the window, 0 wrong |
 
 You need your own `rtypeleo` ROM set. None of it is in this repository.
 Work folder: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX`. Read [CLAUDE.md](CLAUDE.md) first.
