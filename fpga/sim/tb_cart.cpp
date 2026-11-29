@@ -270,6 +270,9 @@ int main(int argc, char** argv) {
                     if (frame >= 395 && frame <= 470 && frame % 5 == 0) fprintf(stderr, "TB_FX: frame %d paused %d\n", frame, (int)t->rootp->vlSymsp->TOP__m92_cart_top.paused);
                     if (frame >= 598 && frame <= 640 && frame % 4 == 0) fprintf(stderr, "TB_FX: frame %d front %d frames %d\n", frame, (int)t->rootp->vlSymsp->TOP__m92_cart_top.front, (int)t->rootp->vlSymsp->TOP__m92_cart_top.frames);
                 }
+                if (getenv("TB_STAGE") && t->on && frame >= 600 && frame % 3000 < 1100) {   // (docs/20) the menu's stage: the byte poked as the 32X does
+                    push(W | 0x50000 | (0x10EB << 1), false, 0, 12, 0); push(W | 0x4C000 | (((2 << 8) | atoi(getenv("TB_STAGE"))) << 1), false, 0, 12, 0);
+                }
                 if (play) {
                     int fr = frame + 1;
                     int coin = (fr % 3000 >= 600 && fr % 3000 < 606), start = (fr % 3000 >= 700 && fr % 3000 < 706);

@@ -34,4 +34,5 @@ the picture as runs, the 32X program); this repository's README and `docs/` in n
   pictures). Kits `sd_v12`. A fixed address in SDRAM must be behind the linker script's ASSERT; `m92x/m92x.elf` in the
   repository may be stale - the kit's build is in a temporary folder.**
 - **V13 (docs/19): the slave never reads the cart (its reads made the master's window copy take stale lines: short dashes); the master feeds cart effects into rings. Kits `sd_v13`.**
-- Open: the console's word on V13 (the lines); R-Type Leo after Area 3's boss (docs/16).
+- **Fit 11 + V14 (docs/20): a PSRAM read is never cut short (the mapper waits for the core's word); all of bank 26 is the window's. Any cart access outside bank 26 while the core runs takes a chip from it: keep them to the core's blank.**
+- Open: fit 11 on the owner's Quartus, then the console.

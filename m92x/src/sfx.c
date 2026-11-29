@@ -129,13 +129,16 @@ void sfx_play(int cmd)                                                      /* (
     p->data = 0;                                                            /* (the slave leaves it while it changes) */
     p->len = fx_len[cmd] << FP; p->step = fx_step; p->loop = fx_loop[cmd] ? (fx_loop[cmd] - 1) << FP : 0xFFFFFFFFu;
     p->gen = p->gen + 1;
-    if (IN_CART(fx_ptr[cmd])) { *UNC(&s_fed[v]) = 0; m_src[v] = 0; feed_one(v, fx_ptr[cmd], fx_len[cmd], fx_loop[cmd], 0, 1024); }
+    if (IN_CART(fx_ptr[cmd])) { *UNC(&s_fed[v]) = 0; m_src[v] = 0; feed_one(v, fx_ptr[cmd], fx_len[cmd], fx_loop[cmd], 0, 768); }
     p->data = fx_ptr[cmd];
     voice_cmd[v] = (uint8_t)cmd; voice_age[v] = ++age; sfx_started++;
     if ((uint32_t)fx_ptr[cmd] >> 24 == 0x02) sfx_cart++;
 }
 
-void sfx_feed(void)                                                         /* (the master, between two copies: docs/19) */
+/* (docs/19, 20) low = 1: only a voice with less than 700 samples ahead (the main loop: it must not run dry); low = 0:
+   every cart voice, up to its ring (flip()'s wait, when the core has just begun its blank: a cart read takes PSRAM
+   chip 0 from the core for its time, and tiles fetched late show as stray pixels - in the blank nothing is fetched) */
+void sfx_feed(int low)
 {
     for (int k = 0; k < VOICES; k++) {
         volatile Voice *p = UNC(&voice[k]);
@@ -143,7 +146,11 @@ void sfx_feed(void)                                                         /* (
         if (!d || !IN_CART(d)) continue;
         const int cmd = voice_cmd[k];
         const uint32_t pos = *UNC(&v_gen[k]) == p->gen ? *UNC(&v_pos[k]) >> FP : 0;
-        feed_one(k, d, fx_len[cmd], fx_loop[cmd], pos, RING);
+        if (low) {
+            uint32_t ahead = (*UNC(&s_fed[k]) - pos) & 0xFFFFFu; if (ahead > 0x80000u) ahead = 0;
+            if (ahead >= 700) continue;
+        }
+        feed_one(k, d, fx_len[cmd], fx_loop[cmd], pos, low ? 800 : 1200);
     }
 }
 

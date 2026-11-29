@@ -144,7 +144,7 @@ void pri_vbi_handler(void)                                          /* the maste
     if (pad_on && !menu_open) cheats_poke();                        /* (docs/10: at every blank, as MiSTer's every frame) */
 }
 /* the effects (sfx.c, docs/08): the slave mixes them; the master starts them from the sound log */
-int sfx_init(void); void sfx_play(int cmd); void sfx_stop_all(void); int sfx_has(int cmd); void sfx_feed(void);
+int sfx_init(void); void sfx_play(int cmd); void sfx_stop_all(void); int sfx_has(int cmd); void sfx_feed(int low);
 extern int sfx_count, sfx_pre_n; extern uint32_t sfx_started, sfx_cart;
 extern volatile uint32_t sfx_hold, sfx_held;
 #define UNCV(p) ((volatile uint32_t *)((uint32_t)(p) | 0x20000000u))
@@ -175,7 +175,12 @@ static void flip(void)                                              /* show the 
     while (MARS_VDP_FBCTL & MARS_VDP_VBLK) { }
     const uint32_t t0 = gTicks;
     MARS_VDP_FBCTL = (uint16_t)(cur ^ 1);
-    while ((MARS_VDP_FBCTL & MARS_VDP_FS) == cur) { }
+    {   /* (docs/20) the wait for the blank: the cart's effects fed when the core begins a frame's blank (sfx_feed) */
+        uint16_t f0 = M_R(R_FRAMES); int fed = 0;
+        while ((MARS_VDP_FBCTL & MARS_VDP_FS) == cur) {
+            if (!fed && pad_on) { const uint16_t f1 = M_R(R_FRAMES); if (f1 != f0) { sfx_feed(0); fed = 1; } }
+        }
+    }
     while (gTicks == t0) { }                                        /* (the blank's interrupt: the buffer's first tick) */
     flip_t = gTicks;
     { const uint32_t d = flip_t - f0; held[d <= 1 ? 0 : d == 2 ? 1 : 2]++; }
@@ -765,7 +770,7 @@ int main(void)
     uint32_t cut = 0, fixed = 0, words = 0, packed_n = 0;
     /* (docs/12) the FULL line: GA22's counts (fit 10's registers 10-12, read each picture: 16 bits wrap within a second),
        the copy's nanoseconds a word and its share of the second, the blanks each picture was held */
-    const uint16_t ver = M_R(R_VER); const int fitn = ver >= 0x0103 ? 10 : ver >= 0x0102 ? 9 : ver >= 0x0101 ? 8 : 7;
+    const uint16_t ver = M_R(R_VER); const int fitn = ver >= 0x0104 ? 11 : ver >= 0x0103 ? 10 : ver >= 0x0102 ? 9 : ver >= 0x0101 ? 8 : 7;
     uint16_t dg_last[3] = { 0, 0, 0 }; uint32_t dg_acc[3] = { 0, 0, 0 }, dg_show[3] = { 0, 0, 0 };
     if (fitn >= 10) for (int k = 0; k < 3; k++) dg_last[k] = M_R(R_DG(k));
     uint32_t copy_sum = 0, copy_words = 0, copy_sum_s = 0, ns_word = 0, held_s[3] = { 0, 0, 0 }, slow_s = 0;
@@ -775,7 +780,7 @@ int main(void)
         for (;;) {
             if (menu_req) { menu(); t_wait = gTicks; t_page = 0; frames_s0 = M_R(R_FRAMES); t_sec = gTicks; shown = 0; late_at = late; copy_max_s = 0; }
             if (auto_go && (uint16_t)(M_R(R_FRAMES) - auto_f0) >= AUTO_START_FR) { auto_go = 0; st_seq[0] = 1; }   /* (docs/16) */
-            crumb(0x3000); mus_step(); sfx_feed();
+            crumb(0x3000); mus_step(); sfx_feed(1);
             crumb(0x3001); hs_step();
             crumb(0x3002);
             ff = M_R(R_FRONT_FRAME); fr = M_R(R_FRONT);
