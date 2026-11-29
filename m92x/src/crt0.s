@@ -31,11 +31,11 @@
         .ascii  "SEGA SSF        "      /* the EverDrive PRO's extended mapper (Mega Man X CD32X docs/07) */
         .ascii  "(C)HOMEBREW 2026"      /* Copyright and date */
 .if M92_GAME == 2
-        .ascii  "GUNFORCE2 32X FX                                "      /* JP Name */
-        .ascii  "GUNFORCE2 32X FX                                "      /* EN Name */
+        .ascii  "Gunforce2 32X MD+FX                             "      /* JP Name (the owner's title, 28 Nov 2026) */
+        .ascii  "Gunforce2 32X MD+FX                             "      /* EN Name */
 .else
-        .ascii  "R-TYPE LEO MD-FX                                "      /* JP Name */
-        .ascii  "R-TYPE LEO MD-FX                                "      /* EN Name */
+        .ascii  "R-Type Leo 32X MD+FX                            "      /* JP Name (the owner's title, 28 Nov 2026) */
+        .ascii  "R-Type Leo 32X MD+FX                            "      /* EN Name */
 .endif
         .ascii  "GM 14021968-01"        /* Serial No. */
         .word   0x0000

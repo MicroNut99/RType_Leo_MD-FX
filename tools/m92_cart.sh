@@ -4,7 +4,7 @@
 # (m92x/) from bank 0 as any 32X cartridge; beside it on the SD card go the core's mega-pro.rbf (fpga/, fit 6 on) and,
 # for the music, the .cue and tracks of docs/02 (MD+).
 #   <game.sdr>  the core's ROM image as MiSTer's loader leaves it (fpga/sim/mra2sdr.py from the owner's ROM set)
-#   <out>/RTYPELEO_FX_<VERSION>.32X or GUNFORCE2_FX_<VERSION>.32X - the file holds the game: the work folder only.
+#   <out>/R-Type_Leo_32X_MD+FX_<VERSION>.32X or Gunforce2_32X_MD+FX_<VERSION>.32X (the owner's names, 28 Nov 2026) - the file holds the game: the work folder only.
 # The file (cart byte addresses = file offsets; banks of 512 KB):
 #   bank 0        the program (the 68000's and the SH2s', m92x.32x)
 #   0x100000-     PSRAM chip 0 from CHIP0_BASE = 0x100000 (banks 2-8): the core's even words (fpga/rtl/m92_psram.sv)
@@ -17,7 +17,7 @@
 set -e
 G=$1; SDR=$(readlink -f "$2"); O=$3; REPO=$(cd "$(dirname "$0")/.." && pwd)
 R="${ROOTDIR:-/opt/toolchains/sega}"; V="${VERSION:-V01}"
-case "$G" in 1) NAME=RTYPELEO_FX_$V ;; 2) NAME=GUNFORCE2_FX_$V ;; *) echo "game 1 (R-Type Leo) or 2 (Gun Force II)"; exit 1 ;; esac
+case "$G" in 1) NAME=R-Type_Leo_32X_MD+FX_$V ;; 2) NAME=Gunforce2_32X_MD+FX_$V ;; *) echo "game 1 (R-Type Leo) or 2 (Gun Force II)"; exit 1 ;; esac
 mkdir -p "$O"; O=$(readlink -f "$O")
 T=$(mktemp -d); cp -r "$REPO/m92x/." "$T/"; rm -rf "$T/build" "$T"/*.elf "$T"/*.32x "$T"/src-md/*.o "$T"/src-md/*.bin "$T"/src-md/*.elf
 make -C "$T" ROOTDIR="$R" M92_GAME="$G" M92_VER="$V" M92_STATUS="${M92_STATUS:-1}" > "$O/${NAME}_build.log" 2>&1 \

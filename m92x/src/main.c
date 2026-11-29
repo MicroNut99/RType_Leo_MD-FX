@@ -27,9 +27,9 @@
 #define M92_GAME 1
 #endif
 #if M92_GAME == 2
-#define M92_TITLE "GUNFORCE2 32X FX"
+#define M92_TITLE "Gunforce2 32X MD+FX"                             /* (the owner's titles, 28 Nov 2026) */
 #else
-#define M92_TITLE "R-TYPE LEO MD-FX"
+#define M92_TITLE "R-Type Leo 32X MD+FX"
 #endif
 #ifndef M92_VER
 #define M92_VER "V01"
@@ -343,6 +343,32 @@ static void poke(uint32_t addr, uint8_t v)                          /* a byte of
     (void)M_R(R_POKE_A(w & 0x7FFF));
     (void)M_R(R_POKE_V(((addr & 1) ? 0x200u : 0x100u) | v));
 }
+#define R_PEEK      0x40010u                                        /* (fit 8) register 8: the word at the poke's address */
+#define R_PEEK_BUSY 0x40012u
+static int peek(uint32_t addr)                                      /* a byte of the CPU's RAM, or -1 */
+{
+    const uint32_t w = (addr - 0xE0000u) >> 1;
+    (void)M_R(R_POKE_A(w & 0x7FFF));
+    for (int n = 0; n < 64; n++) if (!(M_R(R_PEEK_BUSY) & 1)) { const uint16_t v = M_R(R_PEEK); return (addr & 1) ? v >> 8 : v & 0xFF; }
+    return -1;
+}
+/* the stage select (docs/09; the owner: "add level loading to the options"): as MiSTer's "Starting Stage" cheats
+   (type 11: at every frame, the byte written when it reads the first stage's value) - the game starts there; once that
+   stage is cleared the byte moves on and the cheat no longer matches. R-Type Leo's byte (0xE21D7, 0 = Area 1) found in
+   MAME (tools/m0/stage.lua: the RAM at each area); Gun Force II's from its .mra (0xE00B3, 1 = Mission 1). Both checked in
+   MAME: the game starts at the chosen one (its music). */
+#if M92_GAME == 2
+#define STAGE_ADDR 0xE00B3u
+#define STAGE_FIRST 1
+#define N_STAGE 5
+static const char *const stage_name[N_STAGE] = { "MISSION 1", "MISSION 2", "MISSION 3", "MISSION 4", "MISSION 5" };
+#else
+#define STAGE_ADDR 0xE21D7u
+#define STAGE_FIRST 0
+#define N_STAGE 6
+static const char *const stage_name[N_STAGE] = { "AREA 1", "AREA 2", "AREA 3", "AREA 4", "AREA 5", "FINAL AREA" };
+#endif
+static int opt_stage;
 struct pk { uint32_t a; uint8_t v; };
 struct cheat { const char *name; struct pk p1[3], p2[3]; };       /* (MiSTer's .mra cheats: a byte each, every picture) */
 #if M92_GAME == 2
@@ -368,6 +394,7 @@ static uint16_t dip_sent;
 static void cheats_poke(void)                                       /* (every picture) */
 {
     if (!fit8) return;
+    if (opt_stage && peek(STAGE_ADDR) == STAGE_FIRST) poke(STAGE_ADDR, (uint8_t)(STAGE_FIRST + opt_stage));
     for (int c = 0; c < N_CHEAT; c++) if (cheat_on[c])
         for (int k = 0; k < 3; k++) {
             if (cheats[c].p1[k].a) poke(cheats[c].p1[k].a, cheats[c].p1[k].v);
@@ -375,7 +402,7 @@ static void cheats_poke(void)                                       /* (every pi
         }
 }
 static uint16_t dip_word(void) { return (uint16_t)(opt_lives | opt_diff << 2); }
-enum { M_RESUME, M_LIVES, M_DIFF, M_CHEAT0 };
+enum { M_RESUME, M_LIVES, M_DIFF, M_STAGE, M_CHEAT0 };
 #define M_AUTO      (M_CHEAT0 + N_CHEAT)
 #define M_TWO       (M_AUTO + 1)
 #define M_RESTART   (M_AUTO + 2)
@@ -385,7 +412,7 @@ enum { M_RESUME, M_LIVES, M_DIFF, M_CHEAT0 };
 static void menu_text(int row, const char *t, int sel, int grey)
 {
     char b[44], *p = strs(b, sel ? "> " : "  "); strs(p, t);
-    text(40, 40 + row * 11, b, grey ? C_GREY : sel ? C_YEL : C_WHITE);
+    text(40, 34 + row * 10, b, grey ? C_GREY : sel ? C_YEL : C_WHITE);
 }
 static void menu_draw(int sel)
 {
@@ -406,10 +433,11 @@ static void menu_draw(int sel)
 #endif
             text(40, 190, "ANY BUTTON: BACK", C_WHITE);
         } else {
-            text(40, 20, M92_TITLE " - PAUSED", C_YEL);
+            text(40, 18, M92_TITLE " - PAUSED", C_YEL);
             menu_text(M_RESUME, "RESUME", sel == M_RESUME, 0);
             p = strs(b, "LIVES           < "); p = strs(p, lives_name[opt_lives]); strs(p, " >"); menu_text(M_LIVES, b, sel == M_LIVES, 0);
             p = strs(b, "DIFFICULTY      < "); p = strs(p, diff_name[opt_diff]); strs(p, " >"); menu_text(M_DIFF, b, sel == M_DIFF, 0);
+            p = strs(b, "STAGE           < "); p = strs(p, stage_name[opt_stage]); strs(p, " >"); menu_text(M_STAGE, b, sel == M_STAGE, !fit8);
             for (int c = 0; c < N_CHEAT; c++) {
                 p = strs(b, cheats[c].name); while (p < b + 15) *p++ = ' '; *p = 0;   /* (15 + " < " = the 18th letter) */
                 strs(p, cheat_on[c] ? " < ON >" : " < OFF >"); menu_text(M_CHEAT0 + c, b, sel == M_CHEAT0 + c, !fit8);
@@ -419,13 +447,15 @@ static void menu_draw(int sel)
             menu_text(M_RESTART, "RESTART", sel == M_RESTART, !fit8);
             menu_text(M_STATUS, status ? "STATUS          < ON >" : "STATUS          < OFF >", sel == M_STATUS, 0);
             menu_text(M_CREDITS, "CREDITS", sel == M_CREDITS, 0);
-            const int y = 40 + M_N * 11 + 6;
+            const int y = 34 + M_N * 10 + 4;
             if (sel == M_LIVES || sel == M_DIFF) text(40, y, "AT THE GAME'S NEXT START", C_GREY);
+            else if (sel == M_STAGE) text(40, y, fit8 ? "A NEW GAME STARTS THERE" : "NEEDS THE FIT 8 CORE", C_GREY);
             else if (sel == M_TWO) text(40, y, "PAD 2 PLAYS PLAYER 2", C_GREY);
             else if (sel == M_RESTART) text(40, y, "A: THE GAME FROM ITS START", C_GREY);
             else if (!fit8 && sel >= M_CHEAT0 && sel < M_AUTO) text(40, y, "NEEDS THE FIT 8 CORE", C_GREY);
-            text(40, 200, "UP/DOWN PICK  LEFT/RIGHT SET", C_WHITE);
-            text(40, 211, "A/START: DO IT   B: BACK", C_WHITE);
+            text(160 - 20 * 4, 192, "Ported by MicroNut99", C_GREY);   /* (the owner: centred near the foot, after CREDITS) */
+            text(40, 204, "UP/DOWN PICK  LEFT/RIGHT SET", C_WHITE);
+            text(40, 214, "A/START: DO IT   B: BACK", C_WHITE);
         }
         flip();
         cram_text();
@@ -467,6 +497,7 @@ static void menu(void)
         if (d || act) {
             if (sel == M_LIVES) opt_lives = (opt_lives + (d ? d : 1) + 4) & 3;
             if (sel == M_DIFF) opt_diff = (opt_diff + (d ? d : 1) + 4) & 3;
+            if (sel == M_STAGE && fit8) opt_stage = (opt_stage + (d ? d : 1) + N_STAGE) % N_STAGE;
             if (sel >= M_CHEAT0 && sel < M_AUTO && fit8) cheat_on[sel - M_CHEAT0] ^= 1;
             if (sel == M_AUTO) autofire ^= 1;
             if (sel == M_TWO && fit8) two_players ^= 1;

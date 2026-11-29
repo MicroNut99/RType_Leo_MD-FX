@@ -1,4 +1,6 @@
-# R-Type Leo MD-FX
+# R-Type Leo 32X MD+FX
+
+(Repository: RType_Leo_MD-FX; the game's name is the owner's, 28 Nov 2026.)
 
 R-Type Leo (Irem, 1992, M92 arcade board) on a Mega Drive + 32X with the **Mega EverDrive PRO**: the arcade's V33 CPU
 and video run on the cart's FPGA (MiSTer's M92 core, slimmed), the 32X shows the pictures, the music plays from the SD
@@ -15,7 +17,7 @@ The M92 core lives here (`fpga/`) and is shared with [GunForce 2 32X CD-FX](http
 | [docs/05](docs/05_M1_THE_PSRAM_GA22_AND_FIT_4.md), 28 Nov 2026 | M1: the ROMs in the two PSRAM chips (`m92_psram.sv`), a GA22 that waits for them, the SRAM fixed for play; fit 4 | 728 frames of play equal to MiSTer's core; **fit 4: 11,343 LEs (74 %), 33 M9K, 40 MHz met (+3.4 ns)** |
 | [docs/06](docs/06_M2_THE_WHOLE_CART_FIT_6.md), 28 Nov 2026 | M2: the whole cart - krikzz's map_ssf + the core, the picture writer, the window; fit 6 | **14,862 LEs (96 %), 45 M9K, timing met**; 1,497 pictures read back through the window, 0 wrong |
 | [docs/07](docs/07_M3_THE_32X_PROGRAM_AND_THE_CART.md), 28 Nov 2026 | M3: the 32X program (`m92x/`), the cart's file (`tools/m92_cart.sh`), the core in ares as a replay of its RTL; the writer's packed mode (Gun Force II); fit 7 | ares (a replay of the RTL): R-Type Leo's title and Area 1 at 44-58 pictures a second (copy 15-17 ms), Gun Force II's at 30 (packed, 23 ms); MD+'s commands; no SH2 read of the cart's ROM. Gun Force II cut 687 -> 4 pictures (packed). **Fit 7: 15,007 LEs (97 %), 45 M9K, timing met**; kits `sd_v01` ready for the console |
-| [docs/08](docs/08_V02_EFFECTS_MENU_PLAYER2_FIT_8.md), 28 Nov 2026 | V02: the sound effects (each recorded from MAME, `tools/sfx/`; the frequent ones in SDRAM), the menu (DIP switches, MiSTer's cheats, autofire, restart), player 2; fit 8 (pause, reset, pokes, pad 2) | bench: pause, poke, reset right, 0 wrong pictures; ares: effects, menu, cheats, MD+ paused; kits `sd_v02`; fit 8 to build |
+| [docs/08](docs/08_V02_EFFECTS_MENU_PLAYER2_FIT_8.md), 28 Nov 2026 | V02: the sound effects (each recorded from MAME, `tools/sfx/`; the frequent ones in SDRAM), the menu (DIP switches, the stage select, MiSTer's cheats, autofire, restart), player 2, the names; fit 8 (pause, reset, pokes, peek, pad 2) | bench: pause, poke, reset right, 0 wrong pictures; ares: effects, menu, cheats, MD+ paused; kits `sd_v02`; fit 8 to build |
 
 You need your own `rtypeleo` ROM set. None of it is in this repository.
 Work folder: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX`. Read [CLAUDE.md](CLAUDE.md) first.

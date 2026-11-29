@@ -24,6 +24,8 @@
 //   + 0x50000 + (a << 1)  a read: the poke's word address a (15 bits: the CPU's RAM 0xE0000 + 2a)
 //   + 0x4C000 + (v << 1)  a read: the poke: v = {byte enables (2), the byte (8)} written to that word (both bytes = the
 //                      byte, the enables pick: 01 the even address, 10 the odd) - the options' lives, invulnerability
+//   register 8         the peek: the word at the poke's address, read from the SRAM after each + 0x50000 read (the
+//                      stage select's cheat - "if the byte is 1, write 3" - needs to see it); register 9 bit 0 busy
 // A read that does something counts once its whole address is the same in three samples with CE and OE down (Mega Man X
 // CD32X's rule, from Metal Slug CD32X's console findings), and once a read.
 module m92_window (
@@ -102,9 +104,11 @@ always_ff @(posedge clk) begin
     end
 end
 
+reg peek_go, peek_pend, pk_wait; reg [15:0] peek_q;  // (fit 8) the peek: asked, waiting for the lines to be idle, sent
+
 // ---- start, lock, the inputs
 always_ff @(posedge clk) begin
-    srst <= 1'b0;
+    srst <= 1'b0; peek_go <= 1'b0;
     if (poke_ack) poke_req <= 1'b0;
     if (reset) begin on <= 1'b0; lock <= 2'd3; pad <= 12'd0; pad2 <= 12'd0; pause <= 1'b0; poke_req <= 1'b0; end
     else begin
@@ -117,7 +121,7 @@ always_ff @(posedge clk) begin
         end
         if (e26 && ea[18:15] == 4'hC) pad <= ea[12:1];
         if (e26 && ea[18:15] == 4'hE) pad2 <= ea[12:1];
-        if (e26 && ea[18:16] == 3'b101) poke_a <= ea[15:1];
+        if (e26 && ea[18:16] == 3'b101) begin poke_a <= ea[15:1]; peek_go <= 1'b1; end
         if (e26 && ea[18:11] == 8'h98) begin poke_be <= ea[10:9]; poke_d <= ea[8:1]; poke_req <= 1'b1; end   // + 0x4C000-0x4C7FF
     end
 end
@@ -152,14 +156,19 @@ always_ff @(posedge clk) begin
     prd <= {prd[0], rd_pic};
     lock_d <= lock;
     // (another picture locked: what the lines hold is the old one's)
-    if (reset || lock != lock_d) begin lv[0] <= 0; lv[1] <= 0; ltag[0] <= 15'h7FFF; ltag[1] <= 15'h7FFF; f_on <= 0; c_req <= 0; lcur <= 0; skip_ack <= 0; end
+    if (reset || lock != lock_d) begin lv[0] <= 0; lv[1] <= 0; ltag[0] <= 15'h7FFF; ltag[1] <= 15'h7FFF; f_on <= 0; c_req <= 0; lcur <= 0; skip_ack <= 0;
+        if (pk_wait) peek_pend <= 1'b1;                // (a peek in flight: asked again)
+        pk_wait <= 1'b0; if (reset) peek_pend <= 1'b0; end
     else begin
         if (c_ack) c_req <= 1'b0;
+        if (peek_go) peek_pend <= 1'b1;
+        if (pk_wait && c_ack && !skip_ack && !f_on) begin peek_q <= c_data; pk_wait <= 1'b0; end
         if (rd_pic && prd[0] && !hit0 && !hit1) begin
             // a word in neither line: that line now, in the line the console is not in, from the word asked for
             f_l <= ~lcur; ltag[~lcur] <= pl; lv[~lcur] <= 8'd0; lcur <= ~lcur;
             f_k <= pw[2:0]; f_n <= 4'd8; f_on <= 1'b1;
             if (c_req && !c_ack) skip_ack <= 1'b1;
+            if (pk_wait) begin pk_wait <= 1'b0; peek_pend <= 1'b1; end      // (the peek's answer will be skipped: again)
         end else begin
             if (rd_pic && prd[0] && (lcur ? hit0 : hit1)) lcur <= ~lcur;          // the console in the other line now
             if (f_on) begin
@@ -169,7 +178,9 @@ always_ff @(posedge clk) begin
                     f_k <= f_k + 3'd1; f_n <= f_n - 4'd1;
                     if (f_n == 4'd1) f_on <= 1'b0;
                 end else if (!c_req && !skip_ack) begin c_addr <= l_base + {ltag[f_l], f_k}; c_req <= 1'b1; end
-            end else if (ltag[~lcur] != ltag[lcur] + 15'd1 && ltag[lcur] != 15'h7FFF && !c_req) begin
+            end else if (peek_pend && !c_req && !pk_wait) begin
+                c_addr <= {3'd0, poke_a}; c_req <= 1'b1; pk_wait <= 1'b1; peek_pend <= 1'b0;
+            end else if (ltag[~lcur] != ltag[lcur] + 15'd1 && ltag[lcur] != 15'h7FFF && !c_req && !pk_wait) begin
                 // idle: the line after the console's into the other buffer
                 f_l <= ~lcur; ltag[~lcur] <= ltag[lcur] + 15'd1; lv[~lcur] <= 8'd0; f_k <= 3'd0; f_n <= 4'd8; f_on <= 1'b1;
             end
@@ -189,6 +200,8 @@ always_ff @(posedge clk) begin
         4'd5: map_do <= {8'd0, lost};
         4'd6: map_do <= 16'h0101;
         4'd7: map_do <= {13'd0, paused, armed, on};
+        4'd8: map_do <= peek_q;
+        4'd9: map_do <= {15'd0, peek_pend | pk_wait | peek_go};
         default: map_do <= 16'd0;
         endcase
     end else if (snd_zone) map_do <= slog_q;

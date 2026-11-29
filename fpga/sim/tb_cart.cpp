@@ -71,7 +71,7 @@ int main(int argc, char** argv) {
     push(W | 0x413FE, true, 0x324B, 12, 0); push(W | 0x000000, false, 0, 6, 0);       // its low half
     push(W | 0x40080, false, 0, 12, 0);                                               // the start
     bool cache_on = getenv("TB_CACHE") != nullptr;
-    bool fxt = getenv("TB_FX") != nullptr;
+    bool fxt = getenv("TB_FX") != nullptr; uint16_t peek_v = 0, peek_b = 0;
     FILE* dumpf = getenv("TB_DUMP") ? fopen(getenv("TB_DUMP"), "wb") : nullptr; long clk_on = -1, d_at = -1; int d_ff = -1; int dump_from = getenv("TB_DUMP_FROM") ? atoi(getenv("TB_DUMP_FROM")) : 0; long d_n = 0, d_w = 0;
     std::vector<uint32_t> ctag[2][3]; long chit[2][3] = {{0}}, cn_[2] = {0, 0};
     for (int i = 0; i < 2; i++) for (int k = 0; k < 3; k++) ctag[i][k].assign(256u << k, 0xffffffff);
@@ -139,6 +139,8 @@ int main(int argc, char** argv) {
                         if ((A.a & 0x1e) == 2) c_front = last_rd;
                     }
                     if (A.tag == 2) c_n = last_rd;                     // the run words
+                    if (A.tag == 5) peek_b = last_rd;
+                    if (A.tag == 6) peek_v = last_rd;
                     if (A.tag == 3) c_buf.push_back(last_rd);          // a picture word
                     qi++; qt = 0;
                     t->bus_ce = 0; t->bus_oe = 0; t->bus_we = 0;
@@ -253,6 +255,8 @@ int main(int argc, char** argv) {
                     if (frame == 460) push(W | 0x40182, false, 0, 12, 0);
                     if (frame == 500) { push(W | 0x50000 | (0x1000 << 1), false, 0, 12, 0); push(W | 0x4C000 | (((1 << 8) | 0x5A) << 1), false, 0, 12, 0); }
                     if (frame == 502) fprintf(stderr, "TB_FX: the poke: SRAM word 0x1000 = %04x (low byte 5a wanted)\n", sram[0x1000]);
+                    if (frame == 510) { push(W | 0x50000 | (0x1000 << 1), false, 0, 12, 0); for (int k = 0; k < 4; k++) push(W | 0x40012, false, 0, CON_T, 5); push(W | 0x40010, false, 0, CON_T, 6); }
+                    if (frame == 512) fprintf(stderr, "TB_FX: the peek: register 8 = %04x (ff5a wanted), busy %d\n", peek_v, peek_b);
                     if (frame == 600) push(W | 0x40184, false, 0, 12, 0);
                     if (frame >= 395 && frame <= 470 && frame % 5 == 0) fprintf(stderr, "TB_FX: frame %d paused %d\n", frame, (int)t->rootp->vlSymsp->TOP__m92_cart_top.paused);
                     if (frame >= 598 && frame <= 640 && frame % 4 == 0) fprintf(stderr, "TB_FX: frame %d front %d frames %d\n", frame, (int)t->rootp->vlSymsp->TOP__m92_cart_top.front, (int)t->rootp->vlSymsp->TOP__m92_cart_top.frames);
