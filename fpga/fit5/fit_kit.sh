@@ -12,7 +12,7 @@ for f in m92_pkg.sv pal.sv jtframe_frac_cen.v m92_pic.sv ga21.sv ga22_linebuffer
 cp $C/rtl/nec_core/*.sv $C/rtl/nec_core/*.svh $C/rtl/nec_core/v33.qip $L/nec_core/ 2>/dev/null || true
 cp $C/LICENSE $L/LICENSE-Arcade-IremM92_MiSTer-GPL2.txt
 python3 $R/m92_cart_patch.py $C/rtl/m92.sv > $L/m92.sv
-python3 $R/ga22_cart_patch.py $C/rtl/ga22.sv > $L/ga22.sv
+python3 $R/ga22_cart_patch.py $C/rtl/ga22.sv ${GA22_FLAGS:-} > $L/ga22.sv   # (GA22_FLAGS=--nocache: fit 10 without the column cache)
 cp $R/rtl/m92_sram.sv $R/rtl/m92_psram.sv $R/rtl/m92_writer.sv $R/rtl/m92_window.sv $R/rtl/m92_sound_cart.sv $R/rtl/m92_cart_top.sv $R/rtl/m92_rom_cache.sv $L/
 cp $X/dpramv_ext.sv $X/objram.sv $X/eeprom_stub.sv $X/cheat_stub.sv $L/
 cp $R/mapper/map_m92/hub.sv $R/mapper/map_m92/map_m92.sv $F/mapper/map_m92/

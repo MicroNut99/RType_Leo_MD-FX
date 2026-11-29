@@ -49,14 +49,19 @@ reg [3:0] lb_cnt;
 reg w_v; reg [63:0] w_bits; reg [9:0] w_x; reg w_flip; reg [6:0] w_color; reg w_pri;   // the column waiting for the line buffer
 
 // (docs/11) the column cache: its RAMs (read address registered: block RAM), the fetcher's look-up and the drain
-reg [14:0] c_tag [0:255];       // {valid, the column address's bits 24-11}
-reg [63:0] c_dat [0:255];
+// one RAM, {valid, the column address's bits 24-11, the 64 bits}: fit 10's first try had the tags in a RAM of their own,
+// which Quartus made of 3,840 flip-flops (148 %); 256 x 79 in one block, ramstyle M9K (3 M9K)
+(* ramstyle = "M9K" *) reg [78:0] c_mem [0:255];
 reg [7:0] c_ra, c_wa; reg c_we; reg [14:0] c_wt; reg [63:0] c_wd;
-reg [14:0] c_tq; reg [63:0] c_dq;
-always_ff @(posedge clk) begin
-    if (c_we) begin c_tag[c_wa] <= c_wt; c_dat[c_wa] <= c_wd; end
-    c_tq <= c_tag[c_ra]; c_dq <= c_dat[c_ra];
+reg [78:0] c_q;
+always @(posedge clk) begin
+    if (c_we) c_mem[c_wa] <= {c_wt, c_wd};
 end
+always @(posedge clk) begin
+    c_q <= c_mem[c_ra];
+end
+wire [14:0] c_tq = c_q[78:64];
+wire [63:0] c_dq = c_q[63:0];
 reg [8:0] c_clr;                // 256 .. 1: clearing the tags after a reset (every look a miss meanwhile)
 reg [1:0] f_look;               // 1: the RAMs read this edge, 2: the tag is in
 reg f_miss, f_drain;            // a PSRAM read out for this fetch / one a new line cut off, waited for
