@@ -12,14 +12,14 @@
 module m92_sram #(
     // each port's deadline: the clocks its data may take (the earliest deadline goes first, ties CPU, buffer, VRAM)
     parameter [7:0] D_CPU = 8'd1,      // the CPU takes its data 2 clocks after its address when it catches up
-    parameter [7:0] D_BUF = 8'd2,      // GA21's copy: a word every 9 MHz clock
+    parameter [7:0] D_BUF = 8'd1,      // GA21's copy: a word every 9 MHz clock (4-5 clocks: served within one)
     parameter [7:0] D_VRAM = 8'd4      // GA23: an address a pixel (6 clocks), the data wanted at the next
 ) (
     input clk,
     input reset,
 
     input [14:0] cpu_addr, input [1:0] cpu_we, input [15:0] cpu_din, output reg [15:0] cpu_q,
-    input cpu_live,                      // the CPU's bus at an address whose read the RAM answers (the core's read mux)
+    input cpu_live,                      // the CPU reading memory the RAM answers (the core's read mux): writes ask by cpu_we
     input [14:0] vram_addr, input vram_we, input [15:0] vram_din, output reg [15:0] vram_q,
     input [12:0] buf_addr, input buf_we, input [15:0] buf_din, output reg [15:0] buf_q,
     input buf_live,                      // GA21 copying, or the CPU at the buffer: otherwise nobody reads buf_q
@@ -80,12 +80,14 @@ assign n_wr[0] = |cpu_we; assign n_wr[1] = vram_we; assign n_wr[2] = buf_we;
 reg c_valid [3]; reg c_old [3];
 always_comb begin
     for (int k = 0; k < 3; k++) begin
-        c_old[k] = p_pend[k] && !(n_new[k] && !p_wr[k] && !p_reread[k]);   // a waiting write (or re-read) goes first
+        c_old[k] = p_pend[k] && !(n_new[k] && !p_wr[k]);   // a waiting write goes first; a waiting read is replaced
         c_valid[k] = c_old[k] | n_new[k];
     end
 end
 reg [1:0] pick; reg pick_ok;
-wire [8:0] slack0 = {1'b0, D_CPU} - (c_old[0] ? {1'b0, p_age[0]} : 9'd0);
+// (a re-read after a byte write is wanted only when the CPU reads that word again, 3 clocks on at the soonest: last)
+wire [8:0] slack0 = (c_old[0] && p_reread[0] && !p_wr[0]) ? {1'b0, D_VRAM} :
+                    {1'b0, D_CPU} - (c_old[0] ? {1'b0, p_age[0]} : 9'd0);
 wire [8:0] slack1 = {1'b0, D_VRAM} - (c_old[1] ? {1'b0, p_age[1]} : 9'd0);
 wire [8:0] slack2 = {1'b0, D_BUF} - (c_old[2] ? {1'b0, p_age[2]} : 9'd0);
 always_comb begin
@@ -133,7 +135,7 @@ always_ff @(posedge clk) begin
                     p_pend[i] <= 1'b1; p_wr[i] <= n_wr[i]; p_be[i] <= n_be[i]; p_a[i] <= n_a[i]; p_d[i] <= n_d[i]; p_age[i] <= 0;
                     p_reread[i] <= (i == 0) && (|cpu_we) && !(&cpu_we);
                 end else if (k_wr && k_rr) begin
-                    p_pend[i] <= 1'b1; p_wr[i] <= 1'b0; p_reread[i] <= 1'b0; p_a[i] <= k_a; p_age[i] <= 0;
+                    p_pend[i] <= 1'b1; p_wr[i] <= 1'b0; p_reread[i] <= 1'b1; p_a[i] <= k_a; p_age[i] <= 0;   // the re-read (p_reread with !p_wr)
                 end else p_pend[i] <= 1'b0;
             end else if (n_new[i]) begin
                 if (c_old[i]) st_lost <= st_lost + 1;      // a waiting write overtaken (must stay 0)

@@ -74,6 +74,15 @@ int main(int argc, char** argv) {
     std::vector<Fix> fixq;
     long dce_max = 0;
     long spr_line = 0, spr_lmax = 0, spr_hist[21] = {0};
+    // TB_PPM_FROM / TB_PPM_TO: every picture in that range too; dma.txt: the frames whose visible lines saw GA21 copying
+    // or the object RAM written (frame, first such line, lines)
+    int ppm_from = getenv("TB_PPM_FROM") ? atoi(getenv("TB_PPM_FROM")) : 1 << 30, ppm_to = getenv("TB_PPM_TO") ? atoi(getenv("TB_PPM_TO")) : 1 << 30;
+    int lb_frame = getenv("TB_LBLOG") ? atoi(getenv("TB_LBLOG")) : -1;
+    FILE* lbf = lb_frame >= 0 ? fopen((od + "/lb.txt").c_str(), "w") : nullptr;
+    int pl_from = getenv("TB_PALLOG") ? atoi(getenv("TB_PALLOG")) : -1;
+    FILE* plf = pl_from >= 0 ? fopen((od + "/pal.txt").c_str(), "w") : nullptr;
+    bool dma_in_line = false; int dma_lines = 0, dma_first = 0;
+    FILE* dlog = fopen((od + "/dma.txt").c_str(), "w");
     long rc = 0;                // ram clocks
     int frame = 0; bool pvb = false;
     std::vector<uint32_t> img(320 * 256); int x = 0, y = 0; bool phb = false;
@@ -163,6 +172,7 @@ int main(int argc, char** argv) {
             for (int pri : {1, 0, 2}) { for (size_t i = 0; i < pend.size(); i++) if (pend[i].first == pri) { best = i; break; } if (best >= 0) break; }
             busy_ch = pend[best].first; busy_addr = pend[best].second; pend.erase(pend.begin() + best); busy_until = rc + LAT;
         }
+        if (sys && (t->rootp->vlSymsp->TOP__m92.dma_busy || t->rootp->vlSymsp->TOP__m92.objram_we)) dma_in_line = true;
         if (sys) { long d = t->rootp->vlSymsp->TOP__m92.deferred_ce; if (d > dce_max) dce_max = d; }
         if (sys) { g_sysclk++; if (t->ce_pix) g_phase = 0; else g_phase = (g_phase + 1) % 6; }
         // video, on the pixel enable
@@ -171,6 +181,8 @@ int main(int argc, char** argv) {
             if (!hb && !vb && x < 320 && y < 256) img[y * 320 + x] = (t->R << 16) | (t->G << 8) | t->B;
             if (!hb) x++;
             if (hb && !phb) {
+                if (dma_in_line && !vb) { if (!dma_lines) dma_first = y; dma_lines++; }
+                dma_in_line = false;
                 x = 0; if (!vb) y++;
                 // the sprite chip's reads a line (GA22 draws the next line's sprites during this one)
                 if (spr_line > spr_lmax) spr_lmax = spr_line;
@@ -192,7 +204,8 @@ int main(int argc, char** argv) {
                 uint64_t h = 14695981039346656037ULL;
                 for (int i = 0; i < 320 * y; i++) { h ^= img[i]; h *= 1099511628211ULL; }
                 fprintf(hlog, "%d %016llx %d\n", frame, (unsigned long long)h, y); fflush(hlog);
-                if (ppm_every && frame % ppm_every == 0) {
+                if (dma_lines) { fprintf(dlog, "%d %d %d\n", frame, dma_first, dma_lines); dma_lines = 0; }
+                if ((ppm_every && frame % ppm_every == 0) || (frame >= ppm_from && frame < ppm_to)) {
                     char fn[512]; snprintf(fn, sizeof fn, "%s/f%05d.ppm", od.c_str(), frame);
                     FILE* p = fopen(fn, "wb"); fprintf(p, "P6 320 %d 255\n", y);
                     for (int i = 0; i < 320 * y; i++) { uint8_t c[3] = {(uint8_t)(img[i] >> 16), (uint8_t)(img[i] >> 8), (uint8_t)img[i]}; fwrite(c, 1, 3, p); }
@@ -220,6 +233,35 @@ int main(int argc, char** argv) {
                 t_wait = false;
             }
         }
+        // TB_LBLOG=<frame>: GA22's line buffer writes in that frame (V, x, colour, flip, priority, the 64 bits)
+        if (sys && lbf && frame == lb_frame) {
+#if defined(PLAIN) || defined(CORE_GA22)
+            auto& g = t->rootp->vlSymsp->TOP__m92;
+            if (g.ga22__DOT__linebuf_write) {
+                fprintf(lbf, "%d %d %d %d %d %016llx\n", g.ga22__DOT__V, g.ga22__DOT__linebuf_x, g.ga22__DOT__linebuf_color, g.ga22__DOT__linebuf_flip, g.ga22__DOT__linebuf_prio, (unsigned long long)g.ga22__DOT__sdr_data);
+#else
+            auto& g = t->rootp->vlSymsp->TOP__m92__ga22;
+            if (g.linebuf_write) {
+                fprintf(lbf, "%d %d %d %d %d %016llx\n", g.V, g.linebuf_x, g.linebuf_color, g.linebuf_flip, g.linebuf_prio, (unsigned long long)g.lb_bits);
+#endif
+            }
+        }
+        // TB_PALLOG=<from>: every palette write (frame, address, data) from that frame on
+        if (sys && plf && frame >= pl_from) {
+            auto& m = t->rootp->vlSymsp->TOP__m92;
+            if (m.palram__DOT__ga21_we) fprintf(plf, "%d %04x %04x\n", frame, m.palram__DOT__ga21_addr, m.palram__DOT__din);
+        }
+#if defined(CART) && defined(BUFDBG)
+        if (sys && frame == 602) {
+            auto& m = t->rootp->vlSymsp->TOP__m92;
+            auto& s = t->rootp->vlSymsp->TOP__m92__cart_sram;
+            unsigned pa = m.ga21__DOT__copy_pal_addr;
+            if (pa >= 0x2ca && pa <= 0x2cf)
+                fprintf(stderr, "c%ld ce%d st%d src %03x pal %03x din %04x | buf_addr %04x live %d n_buf %d pend %d pa %05x age %d pick %d ok %d f %d/%d q %04x a %05x we %d\n", g_sysclk,
+                    m.ga21__DOT__ce, m.ga21__DOT__copy_state, m.ga21__DOT__buffer_src_addr, pa, m.ga21__DOT__buffer_din,
+                    s.buf_addr, s.buf_live, s.n_buf, s.p_pend[2], s.p_a[2], s.p_age[2], s.pick, s.pick_ok, s.f_port, s.f_read, s.buf_q, t->sram_a, t->sram_we_n);
+        }
+#endif
         static bool pcw = false;
         bool cw = t->rootp->vlSymsp->TOP__m92__sound.cmd_wr;
         if (sys && cw && !pcw) { fprintf(slog, "%d C %02x\n", frame, t->rootp->vlSymsp->TOP__m92__sound.cmd); fflush(slog); }
@@ -253,8 +295,10 @@ int main(int argc, char** argv) {
             fprintf(stderr, "sram %-4s %10u requests (%7.0f a frame), waited %.3f clocks on average, %u at most\n", pn[i], s.st_req[i],
                     s.st_req[i] / (double)(frame ? frame : 1), s.st_req[i] ? s.st_wait[i] / (double)s.st_req[i] : 0.0, s.st_wmax[i]);
         fprintf(stderr, "sram writes lost: %u\n", s.st_lost);
+#ifndef CORE_GA22
         auto& g = t->rootp->vlSymsp->TOP__m92__ga22;
         fprintf(stderr, "sprites (cart GA22): %u columns drawn, %u dropped at a line's end, the longest fetch %u clocks\n", g.st_cols, g.st_drop, g.st_wmax);
+#endif
     }
 #endif
     if (getenv("TB_BUSLOG")) for (unsigned i = rn > 64 ? rn - 64 : 0; i < rn; i++)

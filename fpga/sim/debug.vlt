@@ -1,0 +1,15 @@
+`verilator_config
+// the bench's view of GA22's line buffer writes (both the core's GA22 and the cart's)
+public_flat_rd -module "GA22" -var "linebuf_*"
+public_flat_rd -module "GA22" -var "sdr_data"
+public_flat_rd -module "GA22" -var "lb_bits"
+public_flat_rd -module "GA22" -var "V"
+public_flat_rd -module "palram" -var "ga21_we"
+public_flat_rd -module "palram" -var "ga21_addr"
+public_flat_rd -module "palram" -var "din"
+public_flat_rd -module "GA21" -var "copy_state"
+public_flat_rd -module "GA21" -var "buffer_src_addr"
+public_flat_rd -module "GA21" -var "copy_pal_addr"
+public_flat_rd -module "GA21" -var "buffer_din"
+public_flat_rd -module "GA21" -var "ce"
+public_flat_rd -module "m92_sram" -var "*"

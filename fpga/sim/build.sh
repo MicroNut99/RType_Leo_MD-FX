@@ -14,9 +14,9 @@ TOP=m92; TB="$H/tb.cpp"; DEFS="-DPLAIN"; EXTRA=""; GA22="$R/ga22.sv"
 if [ -n "$CART" ] || [ -n "$CART2" ]; then
   python3 "$H/../m92_cart_patch.py" "$R/m92.sv" > "$P/m92.sv"
   python3 "$H/../ga22_cart_patch.py" "$R/ga22.sv" > "$P/ga22.sv"
-  GA22="$P/ga22.sv"
+  GA22="$P/ga22.sv"; [ -n "$CORE_GA22" ] && GA22="$R/ga22.sv"     # CORE_GA22=1: the core's own GA22 (a test)
   EXTRA="$H/../rtl/m92_sram.sv"
-  DEFS="-DCART"
+  DEFS="-DCART"; [ -n "$CORE_GA22" ] && DEFS="-DCART -DCORE_GA22 $XDEFS"
   if [ -n "$CART2" ]; then
     TOP=m92_cart_top; TB="$H/tb_cart.cpp"; DEFS="-DCART2"
     EXTRA="$EXTRA $H/../rtl/m92_psram.sv $H/../rtl/m92_cart_top.sv"
@@ -26,7 +26,7 @@ else
 fi
 verilator --cc --exe --build -j 2 -O3 --x-assign fast --x-initial fast --noassert -Wno-fatal -Wno-lint -Wno-style \
   -Wno-TIMESCALEMOD -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC -Wno-UNOPTFLAT -Wno-MULTIDRIVEN -Wno-CASEINCOMPLETE \
-  ${RAMSTAT:+-DRAMSTAT} --top-module $TOP --Mdir "$B" -CFLAGS "-O2" \
+  "$H/debug.vlt" ${RAMSTAT:+-DRAMSTAT} --top-module $TOP --Mdir "$B" -CFLAGS "-O2" \
   -I"$R" -I"$R/nec_core" \
   "$R/m92_pkg.sv" "$R/nec_core/types.sv" "$R/nec_core/alu.sv" "$R/nec_core/nec_divider.sv" "$R/nec_core/bus_control_unit.sv" \
   "$R/nec_core/nec_decode.sv" "$R/nec_core/v33.sv" \
