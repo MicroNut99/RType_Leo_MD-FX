@@ -29,4 +29,8 @@ the picture as runs, the 32X program); this repository's README and `docs/` in n
 - **The console ran V07 (29 Nov: both games play; the menu crashed - V08, docs/14).** ares is a replay of the core's RTL (`tools/ares_m92.patch`; the branch `m92`
   of ares_android, pushed): it proves the 32X program, never the game.
 - The bench: `fpga/sim/build.sh` (`CART2=1`), `tb_cart` (`TB_CONSOLE`, `TB_PLAY`, `TB_FX`, `TB_TOP`, `TB_DUMP`, `TB_STEAL`).
-- Open: docs/10's "for the console to judge", the console's first run (docs/13: the loops' hand-over).
+- **V12 (docs/16-18): the stage select starts the game there; the palette read three times a word (the console's stale
+  first read); the breadcrumbs moved out of the sound buffers (the clicks); the status text once a second (it cost
+  pictures). Kits `sd_v12`. A fixed address in SDRAM must be behind the linker script's ASSERT; `m92x/m92x.elf` in the
+  repository may be stale - the kit's build is in a temporary folder.**
+- Open: the console's word on V12 (sound, 30 pictures a second); R-Type Leo after Area 3's boss (docs/16).

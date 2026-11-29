@@ -42,7 +42,7 @@ volatile uint32_t gTicks = 0;
 /* (docs/14) breadcrumbs that outlive a reset: SDRAM past the program's end (0x06038A70) and below the master's stack,
    not cleared by crt0 (it clears .bss only). [0] 'CRMB', [1] starts seen, [2] the master's last step, [3] the 68000's
    (COMM14, copied each blank), [4] the slave's, [5] the blank of the master's last step. The next start shows them. */
-#define CRUMB ((volatile uint32_t *)0x2603A000)
+#define CRUMB ((volatile uint32_t *)0x2603D000)
 static inline void crumb(uint32_t v) { CRUMB[2] = v; CRUMB[5] = gTicks; }
 volatile unsigned mars_pwdt_ovf_count = 0;
 volatile unsigned mars_swdt_ovf_count = 0;
@@ -159,7 +159,7 @@ static int smooth;                                                  /* (docs/09,
                                                                        2 AUTO - docs/12: 2 blanks only while the copies are too long for 1) */
 static int smooth_auto;                                             /* (AUTO's choice for this second) */
 static uint32_t flip_t, held[3];                                    /* (docs/12) pictures held 1, 2, 3+ blanks this second */
-static uint32_t zlate;                                              /* (docs/17) pictures whose palette or line table read back different */
+static uint32_t zlate, t_pre, t_post, pre_max, post_max, pre_show, post_show, copy_tot, copy_avg;                                              /* (docs/17) pictures whose palette or line table read back different */
 static void flip(void)                                              /* show the other buffer at the next blank */
 {
     /* SMOOTH: a copy of about a frame shows some pictures one blank and some two - the motion jerks; held to two blanks
@@ -788,7 +788,7 @@ int main(void)
         if (M_R(R_FRONT_FRAME) != ff) { late++; continue; }
         if ((uint16_t)(ff - last) > 1) late += (uint16_t)(ff - last) - 1;
         last = ff;
-        WDT_W = 0x5A00; WDT_W = 0xA53F;                             /* (count from 0, clock / 8192) */
+        const uint32_t w_lock = WDT_N;                              /* (docs/18: the stopwatch runs from the last swap) */
         m92_purge();
         const uint16_t n = M_P(P_N), flags = M_P(P_FLAGS);
         int ncol = M_P(P_NCOL);
@@ -799,39 +799,36 @@ int main(void)
         if (ncol > 255) ncol = 255;
         const int n16 = (0x100 + n + 7) >> 3;
         const int np = (ncol + 8) >> 3;                             /* (docs/12: the colours used, not all 256) */
-        /* (docs/17) the palette word by word past the cache, read until two passes agree: on the console (V07-V10 videos,
-           every flagged picture's status line the same as its neighbours') a line's first word sometimes comes back as
-           the old line's - Mega Man X's docs/12 - and one palette word wrong recolours the whole picture */
-        {
-            int bad = 0;
-            for (int i = 0; i < np * 8; i++) pal[i] = M_R(P_PAL + 2 * i);
-            for (int pass = 0; pass < 6; pass++) {
-                int d = 0;
-                for (int i = 0; i < np * 8; i++) { const uint16_t v = M_R(P_PAL + 2 * i); if (v != pal[i]) { pal[i] = v; d = 1; } }
-                if (!d) break;
-                bad = 1;
-            }
-            zlate += (uint32_t)bad;
+        /* (docs/18) the palette past the cache, each word read three times running: the first read of a window line may
+           come back as the old line's word (V11 on the console: single reads disagreed on every picture - Z rose by 2 a
+           picture), the second is the line's own (Mega Man X's docs/12), the third checks it */
+        for (int i = 0; i < np * 8; i++) {
+            (void)M_R(P_PAL + 2 * i);
+            uint16_t v = M_R(P_PAL + 2 * i);
+            const uint16_t v3 = M_R(P_PAL + 2 * i);
+            if (v3 != v) { zlate++; v = M_P(P_PAL + 2 * i); }
+            pal[i] = v;
         }
-        if (primed) m92_copy_blkp((const void *)(WIN_C + P_IMG), FB, n16);
-        else m92_copy_blk((const void *)(WIN_C + P_IMG), FB, n16);
-        {   /* (docs/17) the line table (the picture's first 224 words) read again past the cache: a wrong one is a line from
-               the wrong place */
-            int bad = 0;
-            for (int i = 0; i < 224; i++) { const uint16_t v = M_R(P_IMG + 2 * i); if (v != FB[i]) { const uint16_t v2 = M_R(P_IMG + 2 * i); if (v2 == v) FB[i] = v; bad = 1; } }
-            zlate += (uint32_t)bad;
+        int nb = n16;
+        if (packed && status) nb -= (status == 2 ? 17 : 8) * (STRIDE8 >> 3);   /* (docs/18) the lines under the status box: not copied */
+        if (primed) m92_copy_blkp((const void *)(WIN_C + P_IMG), FB, nb);
+        else {
+            m92_copy_blk((const void *)(WIN_C + P_IMG), FB, nb);
+            for (int i = 0; i < 224; i++) { const uint16_t v = M_P(P_IMG + 2 * i); if (v != FB[i]) { FB[i] = v; zlate++; } }   /* (the line table again) */
         }
-        copy_now = WDT_N;
+        const uint32_t w_copy = WDT_N;
+        copy_now = w_copy - w_lock;
         copy_sum += copy_now; copy_words += (uint32_t)(np + n16) << 3;
         if (fitn >= 10) for (int k = 0; k < 3; k++) { const uint16_t v = M_R(R_DG(k)); dg_acc[k] += (uint16_t)(v - dg_last[k]); dg_last[k] = v; }
         if (copy_now > copy_max_s) copy_max_s = copy_now;
+        pre_max += t_pre; post_max += t_post; copy_tot += copy_now;
         words = n;
         shown++;
         want_mode = packed ? MARS_VDP_MODE_256 : MARS_VDP_MODE_RLE;
         if (gTicks - t_sec >= 60) {
             const uint16_t fr_now = M_R(R_FRAMES);
             fps_core = (uint16_t)(fr_now - frames_s0); frames_s0 = fr_now;
-            shown_s = shown; shown = 0; copy_max = copy_max_s; copy_max_s = 0; copy_show = copy_now;
+            shown_s = shown; copy_max = copy_max_s; copy_max_s = 0; copy_show = copy_now; { const uint32_t q = shown ? shown : 1; pre_show = (pre_max + q / 2) / q; post_show = (post_max + q / 2) / q; copy_avg = (copy_tot + q / 2) / q; } pre_max = post_max = copy_tot = 0; shown = 0;
             ns_word = copy_words ? (uint32_t)((uint64_t)copy_sum * 356000u / copy_words) : 0;
             copy_sum_s = copy_sum; copy_sum = 0; copy_words = 0;
             for (int k = 0; k < 3; k++) { held_s[k] = held[k]; held[k] = 0; dg_show[k] = dg_acc[k]; dg_acc[k] = 0; }
@@ -842,10 +839,17 @@ int main(void)
             late_show = late - late_at; late_at = late;
             t_sec += 60;
         }
-        if (status) {
+        /* (docs/18) the status text is made once a second (and for the first picture): on the console its making - 2,560
+           pixels into runs whenever a figure changed, the effects' count many times a second - cost pictures */
+        static char sb[64], sb2[48]; static uint16_t sbox[2][8 * STRIDE8]; static int sb_at = -1, sb_packed = -1;
+        if (status && (sb_at != (int)t_sec || !sb[0])) {
+            char *const b = sb, *const b2 = sb2;
+            sb_at = (int)t_sec; sb_packed = -1;
             p = strs(b, "P"); p = decs(p, shown_s); p = strs(p, " S"); p = decs(p, fps_core);
-            p = strs(p, " C"); p = decs(p, copy_show * 356 / 1000); p = strs(p, "/"); p = decs(p, copy_max * 356 / 1000);
-            p = strs(p, packed ? " B" : " W"); p = decs(p, words / 1000); p = strs(p, " L"); p = decs(p, late_show);
+            /* (docs/18) C a+b+c: the last second's pictures, the mean milliseconds from the swap to the lock, of the
+               copy, and from the copy to asking for the swap */
+            p = strs(p, " C"); p = decs(p, pre_show * 356 / 1000); p = strs(p, "+"); p = decs(p, copy_avg * 356 / 1000); p = strs(p, "+"); p = decs(p, post_show * 356 / 1000);
+            p = strs(p, packed ? " B" : " W"); p = decs(p, words / 1000);
             if (zlate) { p = strs(p, " Z"); p = decs(p, zlate); }
             if (cut) { p = strs(p, " X"); p = decs(p, cut); }       /* (40 letters a line: the zeros left out) */
             if (fixed) { p = strs(p, " F"); p = decs(p, fixed); }
@@ -854,7 +858,6 @@ int main(void)
             if (mdp_on) p = strs(p, " M+");
             if (sfx_count) { p = strs(p, " E"); p = decs(p, sfx_started); }
             if (sav_n || hs_put) { p = strs(p, " V"); p = decs(p, sav_n); if (hs_put) p = strs(p, "H"); }
-            char b2[48];
             if (status == 2) {                                      /* (docs/12) the second line */
                 char *q = strs(b2, "FIT"); q = decs(q, (uint32_t)fitn);
                 if (fitn >= 10) {
@@ -868,10 +871,32 @@ int main(void)
                 if (smooth == 2) q = strs(q, smooth_auto ? " A2" : " A1");
                 if (sfx_cart) { q = strs(q, " R"); q = decs(q, sfx_cart); }
             }
-            if (packed) { fb_box(status == 2 ? 207 : 216, status == 2 ? 17 : 8); if (status == 2) text(4, 207, b2, 255); text(4, 216, b, 255); }
+        }
+        if (status) {
+            char *const b = sb, *const b2 = sb2;
+            if (packed) {                                           /* (8 bits: the two lines drawn once, then copied) */
+                if (sb_packed != status) {
+                    for (int k = 0; k < 2; k++) for (int i = 0; i < 8 * STRIDE8; i++) sbox[k][i] = 0;
+                    for (int k = 0; k < (status == 2 ? 2 : 1); k++) {
+                        const char *t = k ? b2 : b; int x = 4;
+                        for (; *t && x < 320; t++, x += 8) {
+                            int ch = (uint8_t)*t; if (ch < 32 || ch > 127) ch = '?';
+                            const unsigned char *g = font8x8[ch - 32];
+                            for (int r = 0; r < 8; r++) for (int q = 0; q < 8; q += 2)
+                                sbox[k][r * STRIDE8 + (x >> 1) + (q >> 1)] = (uint16_t)(((g[r] & (0x80 >> q)) ? 255 : 0) << 8 | ((g[r] & (0x40 >> q)) ? 255 : 0));
+                        }
+                    }
+                    sb_packed = status;
+                }
+                volatile uint16_t *d = FB + LINE0 + 216 * STRIDE8;
+                for (int i = 0; i < 8 * STRIDE8; i++) d[i] = sbox[0][i];
+                if (status == 2) { d = FB + LINE0 + 207 * STRIDE8; for (int i = 0; i < 8 * STRIDE8; i++) d[i] = sbox[1][i]; for (int i = 0; i < STRIDE8; i++) d[8 * STRIDE8 + i] = 0; }
+            }
             else { const int w1 = rle_text(0, 216, b, n16 << 3, 255); if (status == 2) (void)rle_text(1, 207, b2, (n16 << 3) + w1, 255); }
         }
+        t_post = WDT_N - w_copy; t_pre = w_lock;
         crumb(0x3020); flip(); crumb(0x3021);
+        WDT_W = 0x5A00; WDT_W = 0xA53F;                             /* (count from 0, clock / 8192: 0.356 ms) */
         {   /* the new picture's colours in its first blank (0 black; 255 white for the status line unless used) */
             volatile uint16_t *cram = (volatile uint16_t *)&MARS_CRAM;
             while (!(MARS_VDP_FBCTL & MARS_VDP_PEN)) { }

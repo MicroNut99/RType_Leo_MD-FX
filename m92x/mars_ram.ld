@@ -142,5 +142,6 @@ SECTIONS
     __bss_end = .;
   } > ram
   __bss_size = __bss_end - __bss_start;
+  ASSERT(__bss_end <= 0x0603D000, "the program has grown into the breadcrumbs at 0x0603D000 (main.c CRUMB, sfx.c): docs/18")
 
 }

@@ -25,6 +25,9 @@ The M92 core lives here (`fpga/`) and is shared with [GunForce 2 32X CD-FX](http
 | [docs/13](docs/13_V07_SONGS_LOOP.md), 28 Nov 2026 | V07: the songs loop from their loop point - each cut into an intro (once) and a loop (repeated), MD+'s own commands; loops found in the soundtrack files (`tools/music/`) | 4 + 4 songs (scores 0.87-0.98); ares: the hand-over at 25 s, the pause counted; kits `sd_v07` |
 | [docs/14](docs/14_V08_THE_FIRST_CONSOLE_RUN.md), 29 Nov 2026 | V08: **the first console run** (both games play; P 20-37, copies 29 ms) - the crash when Start is held: the 68000's interrupts ran from the cart (core-owned PSRAM); now it never takes one (pads by polling); breadcrumbs shown after a restart | ares: 68000 cart reads 0, menu and save as before; kits `sd_v08` |
 | [docs/15](docs/15_V09_THE_COLOURS.md), 29 Nov 2026 | V09: the wrong colours in play (V07 videos, every frame: one picture in two shown a field in the old colours) - the swap asked for only during the picture | ares: rates as before; kits `sd_v09` |
+| [docs/16](docs/16_V10_STAGE_SELECT.md), 29 Nov 2026 | V10: the menu's STAGE starts a new game in the chosen area (reset, coin and start sent) | ares: the restart; MAME: the coin's frame |
+| [docs/17](docs/17_V11_THE_PALETTE_READ_PAST_THE_CACHE.md), 29 Nov 2026 | V11: the wrong colours - the palette read past the cache | console (owner): "screen looks better" |
+| [docs/18](docs/18_V12_THE_SOUND_AND_THE_STATUS_LINES_COST.md), 29 Nov 2026 | V12: the clicks (the breadcrumbs lay in the sound buffers), the status text once a second (it cost pictures), the palette three reads a word | ares: no click; R-Type Leo P32 -> P59; kits `sd_v12` |
 
 You need your own `rtypeleo` ROM set. None of it is in this repository.
 Work folder: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX`. Read [CLAUDE.md](CLAUDE.md) first.
