@@ -7,7 +7,8 @@
  * which the 68000 puts in windows 1-5 and 7 (the SH2's 0x02080000-0x022FFFFF and 0x02380000-0x023FFFFF; window 6 is the
  * core's). Both PSRAM chips are the core's once it runs: every cart read here takes a chip from it for a moment (the
  * mapper is given it, docs/06). So the effects the game sends most (the file's flag: the play log's counts, ~160 KB)
- * are copied into SDRAM before the core starts; the rest are read from the cart while they play.
+ * are copied into SDRAM before the core starts; the rest are fed from the cart by the master between two picture
+ * copies into a ring a voice (docs/19: the slave never reads the cart).
  * The master reads the core's sound log (main.c) and calls sfx_play(command) for each effect; the slave mixes six voices
  * into the PWM, its DMA channel 1 from two buffers in turn (CHCR 0x18E5, PWM control 0x0185, 22,041 Hz), stepping the
  * 11,025 Hz samples. A command already playing starts again on its voice; else a free voice, else the oldest.
@@ -21,7 +22,8 @@
 #define ENG_CYCLE   1045                                                    /* 23,011,361 / 1044 = 22,041 Hz (NTSC) */
 #define ENG_MID     522
 #define ENG_TOP     (ENG_CYCLE - 8)
-#define PRE_MAX     (192 * 1024 + 4096)                             /* (docs/11: 160 -> 192 KB with the 22 kHz file) */
+#define PRE_MAX     (176 * 1024 + 4096)                             /* (docs/11: 192 KB; docs/19: 176, the rings' room) */
+#define RING        2048                                            /* (docs/19) a cart effect's samples ahead of the slave */
 
 /* the file's offset o as an SH2 address (through the cache): banks 9-13 in windows 1-5, bank 14 in window 7 */
 static uint32_t fx_addr(uint32_t o)
@@ -41,6 +43,28 @@ static uint32_t v_pos[VOICES], v_gen[VOICES];                               /* (
 static uint32_t eng_buf[2][ENG_N]; static int32_t mix_s[ENG_N]; static int eng_cur;
 static int8_t pre[PRE_MAX] __attribute__((aligned(16)));
 static uint32_t fx_step = 0x800;
+/* (docs/19) THE SLAVE NEVER READS THE CART. On the console (V12's videos, every frame) a slave's cart read while the
+   master copied a picture from the window left wrong blocks in that picture - short dark dashes on a few lines, moving
+   down the screen with the beat of the PWM buffers and the copy, only while a cart effect sounded. An effect that is not
+   in SDRAM is now fed by the master (sfx_feed, the main loop: between two copies) into its voice's ring, which the slave
+   plays past the cache; s_fed: the samples fed so far (20 bits, as the positions). */
+static int8_t ring[VOICES][RING] __attribute__((aligned(16)));
+static uint32_t s_fed[VOICES], m_src[VOICES];
+#define IN_CART(d)  (((uint32_t)(d) >> 24) == 0x02)
+static void feed_one(int k, const int8_t *d, uint32_t len, uint32_t loop1, uint32_t pos, int most)
+{
+    uint32_t fed = *UNC(&s_fed[k]);
+    uint32_t ahead = (fed - pos) & 0xFFFFFu; if (ahead > 0x80000u) ahead = 0;
+    int want = RING - 64 - (int)ahead; if (want > most) want = most;
+    volatile int8_t *r = ((volatile int8_t *)((uint32_t)&ring[k][0] | 0x20000000u));
+    while (want > 0) {
+        if (m_src[k] >= len) { if (!loop1 || loop1 - 1 >= len) break; m_src[k] = loop1 - 1; }
+        uint32_t n = len - m_src[k]; if (n > (uint32_t)want) n = (uint32_t)want;
+        for (uint32_t i = 0; i < n; i++) r[(fed + i) & (RING - 1)] = d[m_src[k] + i];
+        fed = (fed + n) & 0xFFFFFu; m_src[k] += n; want -= (int)n;
+    }
+    *UNC(&s_fed[k]) = fed;
+}
 static volatile uint32_t sfx_go;
 /* the master asks (sfx_hold): the slave stops with its interrupts off and says so (sfx_held) while the 68000 holds RV = 1
    for MD+ (an SH2's cart read is garbage then) - the DMA goes on from the SDRAM buffer meanwhile */
@@ -105,9 +129,22 @@ void sfx_play(int cmd)                                                      /* (
     p->data = 0;                                                            /* (the slave leaves it while it changes) */
     p->len = fx_len[cmd] << FP; p->step = fx_step; p->loop = fx_loop[cmd] ? (fx_loop[cmd] - 1) << FP : 0xFFFFFFFFu;
     p->gen = p->gen + 1;
+    if (IN_CART(fx_ptr[cmd])) { *UNC(&s_fed[v]) = 0; m_src[v] = 0; feed_one(v, fx_ptr[cmd], fx_len[cmd], fx_loop[cmd], 0, 1024); }
     p->data = fx_ptr[cmd];
     voice_cmd[v] = (uint8_t)cmd; voice_age[v] = ++age; sfx_started++;
     if ((uint32_t)fx_ptr[cmd] >> 24 == 0x02) sfx_cart++;
+}
+
+void sfx_feed(void)                                                         /* (the master, between two copies: docs/19) */
+{
+    for (int k = 0; k < VOICES; k++) {
+        volatile Voice *p = UNC(&voice[k]);
+        const int8_t *d = p->data;
+        if (!d || !IN_CART(d)) continue;
+        const int cmd = voice_cmd[k];
+        const uint32_t pos = *UNC(&v_gen[k]) == p->gen ? *UNC(&v_pos[k]) >> FP : 0;
+        feed_one(k, d, fx_len[cmd], fx_loop[cmd], pos, RING);
+    }
 }
 
 void sfx_stop_all(void)                                                     /* (the menu, a reset) */
@@ -127,6 +164,19 @@ static void mix(uint32_t *out, int n)
         if (gen != v_gen[k]) { v_gen[k] = gen; v_pos[k] = 0; }
         uint32_t pos = v_pos[k]; const uint32_t len = v->len, step = v->step, loop = v->loop;
         int i = 0;
+        if (IN_CART(d)) {                                                   /* (docs/19: from the ring the master feeds) */
+            const volatile int8_t *r = ((const volatile int8_t *)((uint32_t)&ring[k][0] | 0x20000000u));
+            const uint32_t fed = *UNC(&s_fed[k]);
+            for (; i < n; i++, pos += step) {
+                if (pos >= len && loop >= len) break;                       /* (a loop: the master feeds it round) */
+                const uint32_t si = pos >> FP, av = (fed - si) & 0xFFFFFu;
+                if (!av || av > 0x80000u) break;                            /* (not fed yet: it waits) */
+                mix_s[i] += r[si & (RING - 1)];
+            }
+            v_pos[k] = pos;
+            if (pos >= len && loop >= len && v->gen == gen) v->data = 0;
+            continue;
+        }
         for (; i < n; i++, pos += step) {
             if (pos >= len) { if (loop >= len) break; pos = loop + (pos - len); }   /* (a loop: round again) */
             mix_s[i] += d[pos >> FP];

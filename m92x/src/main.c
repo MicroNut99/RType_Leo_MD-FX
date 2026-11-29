@@ -144,7 +144,7 @@ void pri_vbi_handler(void)                                          /* the maste
     if (pad_on && !menu_open) cheats_poke();                        /* (docs/10: at every blank, as MiSTer's every frame) */
 }
 /* the effects (sfx.c, docs/08): the slave mixes them; the master starts them from the sound log */
-int sfx_init(void); void sfx_play(int cmd); void sfx_stop_all(void); int sfx_has(int cmd);
+int sfx_init(void); void sfx_play(int cmd); void sfx_stop_all(void); int sfx_has(int cmd); void sfx_feed(void);
 extern int sfx_count, sfx_pre_n; extern uint32_t sfx_started, sfx_cart;
 extern volatile uint32_t sfx_hold, sfx_held;
 #define UNCV(p) ((volatile uint32_t *)((uint32_t)(p) | 0x20000000u))
@@ -775,7 +775,7 @@ int main(void)
         for (;;) {
             if (menu_req) { menu(); t_wait = gTicks; t_page = 0; frames_s0 = M_R(R_FRAMES); t_sec = gTicks; shown = 0; late_at = late; copy_max_s = 0; }
             if (auto_go && (uint16_t)(M_R(R_FRAMES) - auto_f0) >= AUTO_START_FR) { auto_go = 0; st_seq[0] = 1; }   /* (docs/16) */
-            crumb(0x3000); mus_step();
+            crumb(0x3000); mus_step(); sfx_feed();
             crumb(0x3001); hs_step();
             crumb(0x3002);
             ff = M_R(R_FRONT_FRAME); fr = M_R(R_FRONT);

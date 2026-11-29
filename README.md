@@ -28,6 +28,7 @@ The M92 core lives here (`fpga/`) and is shared with [GunForce 2 32X CD-FX](http
 | [docs/16](docs/16_V10_STAGE_SELECT.md), 29 Nov 2026 | V10: the menu's STAGE starts a new game in the chosen area (reset, coin and start sent) | ares: the restart; MAME: the coin's frame |
 | [docs/17](docs/17_V11_THE_PALETTE_READ_PAST_THE_CACHE.md), 29 Nov 2026 | V11: the wrong colours - the palette read past the cache | console (owner): "screen looks better" |
 | [docs/18](docs/18_V12_THE_SOUND_AND_THE_STATUS_LINES_COST.md), 29 Nov 2026 | V12: the clicks (the breadcrumbs lay in the sound buffers), the status text once a second (it cost pictures), the palette three reads a word | ares: no click; R-Type Leo P32 -> P59; kits `sd_v12` |
+| [docs/19](docs/19_V13_THE_SLAVE_NEVER_READS_THE_CART.md), 29 Nov 2026 | V13: the short horizontal lines (console V12: a stale cache line in the copy while the slave read an effect from the cart) - the master feeds the effects | ares: sound as V12; kits `sd_v13` |
 
 You need your own `rtypeleo` ROM set. None of it is in this repository.
 Work folder: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX`. Read [CLAUDE.md](CLAUDE.md) first.

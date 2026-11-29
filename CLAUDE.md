@@ -33,4 +33,5 @@ the picture as runs, the 32X program); this repository's README and `docs/` in n
   first read); the breadcrumbs moved out of the sound buffers (the clicks); the status text once a second (it cost
   pictures). Kits `sd_v12`. A fixed address in SDRAM must be behind the linker script's ASSERT; `m92x/m92x.elf` in the
   repository may be stale - the kit's build is in a temporary folder.**
-- Open: the console's word on V12 (sound, 30 pictures a second); R-Type Leo after Area 3's boss (docs/16).
+- **V13 (docs/19): the slave never reads the cart (its reads made the master's window copy take stale lines: short dashes); the master feeds cart effects into rings. Kits `sd_v13`.**
+- Open: the console's word on V13 (the lines); R-Type Leo after Area 3's boss (docs/16).
