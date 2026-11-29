@@ -249,18 +249,23 @@ static int rle_text(int k, int y, const char *s, int at, int c)    /* (docs/12: 
 
 /* ---- the music (docs/03): the game's commands to its sound board, from the core's sound log, as the owner's tracks
    (docs/02) through MD+ - the 68000 sends them (crt0.s mdp_play: COMM0 0x03rr, rr = 1 repeated, COMM2 + 1 the track) */
-struct mus { uint8_t cmd, track, rep; };
+/* (docs/13) intro, loop: a song MD+ would repeat from its start, cut in two by tools/music/mdp_split.py - its first 25 s
+   (TrackNNi.wav) played once, then its loop (TrackNNl.wav) repeated from the moment the intro ends; 0: the whole track
+   repeated as before (no clean second pass in the file to cut a loop from: mdp_loops.py) */
+struct mus { uint8_t cmd, track, rep, intro, loop; };
+#define INTRO_TICKS 1498                                            /* (25 s at 59.92 blanks a second: 1,102,500 samples) */
 #if M92_GAME == 2
 static const struct mus mus_tab[] = {                               /* Gun Force II (GunForce232x_CD-FX docs/03) */
-    { 0x01, 3, 1 }, { 0x02, 4, 1 }, { 0x03, 5, 1 }, { 0x04, 6, 1 }, { 0x0D, 7, 1 }, { 0x0E, 8, 1 },
-    { 0x10, 9, 0 }, { 0x0F, 10, 0 },
+    { 0x01, 3, 1, 0, 0 }, { 0x02, 4, 1, 11, 12 }, { 0x03, 5, 1, 0, 0 }, { 0x04, 6, 1, 13, 14 }, { 0x0D, 7, 1, 15, 16 },
+    { 0x0E, 8, 1, 17, 18 }, { 0x10, 9, 0, 0, 0 }, { 0x0F, 10, 0, 0, 0 },
 };
 #else
 static const struct mus mus_tab[] = {                               /* R-Type Leo (docs/03) */
-    { 0x08, 2, 0 }, { 0x01, 3, 1 }, { 0x02, 4, 1 }, { 0x03, 5, 1 }, { 0x04, 6, 1 }, { 0x09, 7, 1 }, { 0x0A, 8, 1 },
-    { 0x05, 9, 1 }, { 0x0B, 10, 0 }, { 0x0C, 11, 1 },             /* (0x06, the game over jingle: an effect, docs/08) */
-};
+    { 0x08, 2, 0, 0, 0 }, { 0x01, 3, 1, 12, 13 }, { 0x02, 4, 1, 14, 15 }, { 0x03, 5, 1, 0, 0 }, { 0x04, 6, 1, 0, 0 },
+    { 0x09, 7, 1, 0, 0 }, { 0x0A, 8, 1, 16, 17 }, { 0x05, 9, 1, 0, 0 }, { 0x0B, 10, 0, 0, 0 }, { 0x0C, 11, 1, 18, 19 },
+};                                                                  /* (0x06, the game over jingle: an effect, docs/08) */
 #endif
+static uint32_t loop_at; static uint8_t loop_tr;                    /* (docs/13) when the loop track takes over, which */
 #define MUS_STOP 0x20
 #define MUS_FADE 0x21                                               /* (docs/09: R-Type Leo's fade-out, ~7 s in MAME) */
 static uint32_t fade_at; static int fade_vol = 255;
@@ -287,6 +292,7 @@ static void md_send(uint16_t c, uint16_t a) { if (((mq_w + 1) & 7) == mq_r) retu
 static void mus_step(void)
 {
     if (mq_r != mq_w && !MARS_SYS_COMM0) { const uint16_t c = mq_c[mq_r], a = mq_a[mq_r]; mq_r = (mq_r + 1) & 7; if (mdp_on) md_rv(c, a); }
+    if (loop_at && (int32_t)(gTicks - loop_at) >= 0) { md_send(0x0301, (uint16_t)(loop_tr - 1)); loop_at = 0; }   /* (docs/13) */
     /* (docs/09) 0x21, R-Type Leo's fade: MD+'s volume (0x15vv, as MegaSD's - not proven on the console) down in 16 steps
        over ~7 s, as MAME fades the song; the next song at full volume again */
     if (fade_at && gTicks - fade_at >= 26) {
@@ -296,13 +302,16 @@ static void mus_step(void)
     const uint16_t wp = M_R(R_SND_WP) & 0x1FF;
     for (int k = 0; k < 512 && snd_rp != wp && ((mq_w - mq_r) & 7) < 5; k++) {
         const uint8_t cmd = (uint8_t)M_R(R_SLOG(snd_rp)); snd_rp = (snd_rp + 1) & 0x1FF; snd_n++;
-        if (cmd == MUS_STOP) { md_send(0x0400, 0); sfx_stop_all(); mus_last = cmd; fade_at = 0; continue; }   /* (docs/09: 0x20 stops the effects too, MAME) */
+        if (cmd == MUS_STOP) { md_send(0x0400, 0); sfx_stop_all(); mus_last = cmd; fade_at = 0; loop_at = 0; continue; }   /* (docs/09: 0x20 stops the effects too, MAME) */
         if (cmd == MUS_FADE) { if (mdp_on) fade_at = gTicks | 1; continue; }
         int music = 0;
         for (unsigned i = 0; i < sizeof mus_tab / sizeof mus_tab[0]; i++)
             if (mus_tab[i].cmd == cmd) {
                 if (fade_vol != 255 || fade_at) { fade_at = 0; fade_vol = 255; md_send(0x0900, 0x15FF); }
-                md_send((uint16_t)(0x0300 | mus_tab[i].rep), (uint16_t)(mus_tab[i].track - 1)); mus_last = cmd; music = 1;
+                if (mus_tab[i].intro) {                             /* (docs/13) the intro once, the loop when it ends */
+                    md_send(0x0300, (uint16_t)(mus_tab[i].intro - 1)); loop_tr = mus_tab[i].loop; loop_at = (gTicks + INTRO_TICKS) | 1;
+                } else { md_send((uint16_t)(0x0300 | mus_tab[i].rep), (uint16_t)(mus_tab[i].track - 1)); loop_at = 0; }
+                mus_last = cmd; music = 1;
             }
         if (!music && sfx_has(cmd)) sfx_play(cmd);
     }
@@ -621,6 +630,7 @@ static uint16_t *last_p;
 static void menu(void)
 {
     menu_open = 1;
+    const uint32_t menu_t0 = gTicks;                                /* (docs/13: the intro's clock stops with the music) */
     if (fit8) (void)M_R(R_PAUSE);
     mus_pause(); sfx_stop_all();
     pad_in[0] = pad_in[1] = 0; (void)M_R(R_PAD(0)); if (fit8) (void)M_R(R_PAD2(0));   /* (no button left held) */
@@ -670,9 +680,10 @@ static void menu(void)
     if (restart) hs_state = hs_seen_not = 0;                       /* (the game's RAM test, then the table put back again) */
     if (restart) {                                                  /* (docs/10: the song stopped, not resumed, and no fade left) */
         (void)M_R(R_RESET); if (last_p) *last_p = 0xFFFF;
-        mq_r = mq_w; fade_at = 0;
+        mq_r = mq_w; fade_at = 0; loop_at = 0;
         if (mdp_on) { while (MARS_SYS_COMM0) { } md_rv(0x0400, 0); if (fade_vol != 255) { fade_vol = 255; md_rv(0x0900, 0x15FF); } }
     } else mus_pause();
+    if (loop_at) loop_at = (loop_at + (gTicks - menu_t0)) | 1;
     if (fit8) (void)M_R(R_RUN);
     menu_open = 0;
 }
