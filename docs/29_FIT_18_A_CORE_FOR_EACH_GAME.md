@@ -32,3 +32,26 @@ macros and the seed; `top.sv`, `m92.sdc`, the mapper and every library file but 
 `build_m92_fit18r.bat` (R-Type Leo, seeds 1-4), `build_m92_fit18g.bat` (Gun Force II, seeds 1-4); `build_m92_fit18.bat`
 both in turn. Each seed's pin report (`io.txt`): the seed closest to fit 10b's SRAM timing (a read 28.1 ns, the write
 enable 1.4 ns past the address) goes into that game's kit.
+
+## Fit 18 built (21:27-21:45): the pins, against fit 10b
+
+| Build | A read (address out + 10 + data setup) | WE rises after the address starts to move |
+|---|---|---|
+| fit 10b | 28.1 ns | 1.4 ns |
+| fit 18r seed 1 / 2 / 3 / 4 | 32.0 / 31.8 / 30.6 / 33.4 | 1.7 / 1.4 / 1.5 / 1.8 |
+| fit 18g seed 1 | 33.0 | 1.6 |
+
+Every `.rbf` differs (from each other and from fit 10b's); every one places the SRAM's pin paths worse than fit 10b - fit
+10b's placement was the lucky one, not its logic. None shipped. Gun Force II's seeds 2-4 were stopped part way.
+
+## Fit 18L: the SRAM's registers where fit 10b has them
+
+`fpga/fit18/sram_locs.tcl` (quartus_sta, in fit 10b's built project): every register on an SRAM pin's fan-in or fan-out
+and its place (`set_location_assignment`). `build_m92_fit18L.bat` (owner's PC, `fpga\fit18L\`) adds those places to fit
+18's R-Type Leo and Gun Force II projects, builds both, and writes the pin reports of both and of fit 10b with the same
+`io.tcl`.
+
+ares (same evening, the owner: "fix the broken merges so it can be compiled"): the Windows workflow had failed on every
+push since the merges after v1.15 - Sapphire's `sapphire-huchost.hpp` (`dlfcn.h`) and the `mmx` child process (fork,
+pipes) are POSIX. Fixed on main (`f2e151a`): LoadLibrary / GetProcAddress on Windows, the mmx SNES Linux-only. Windows
+and Android builds green.
