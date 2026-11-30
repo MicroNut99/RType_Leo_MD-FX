@@ -46,6 +46,7 @@ int main(int argc, char** argv) {
     int PS_T = getenv("TB_PS_T") ? atoi(getenv("TB_PS_T")) : 7;
     int play = getenv("TB_PLAY") ? atoi(getenv("TB_PLAY")) : 0;
     bool console = getenv("TB_CONSOLE") != nullptr;
+    long pv_hist[64] = {0}; int pv_at = -1;
     int CON_T = getenv("TB_CON_T") ? atoi(getenv("TB_CON_T")) : 24;     // the SH2's cart read: ~600 ns
     for (int c = 0; c < 2; c++) chip[c].assign(1 << 22, 0);
     auto fill = [&](uint32_t from, uint32_t to) {
@@ -156,7 +157,14 @@ int main(int argc, char** argv) {
             if (qi < q.size()) {
                 Acc& A = q[qi];
                 t->bus_addr = A.a; t->bus_ce = 1; t->bus_oe = !A.wr; t->bus_we = A.wr; t->bus_data = A.d;
+                if (A.tag == 3) {               // (docs/28) a picture word: the clocks until the window holds it
+                    auto& Wn = t->rootp->vlSymsp->TOP__m92_cart_top;
+                    unsigned k = Wn.window__DOT__pw & 7;
+                    bool ok = (Wn.window__DOT__hit0 && (Wn.window__DOT__lv[0] >> k & 1)) || (Wn.window__DOT__hit1 && (Wn.window__DOT__lv[1] >> k & 1));
+                    if (ok && pv_at < 0) pv_at = qt;
+                }
                 if (++qt >= A.clocks) {
+                    if (A.tag == 3) { int b = pv_at < 0 ? 63 : (pv_at > 62 ? 62 : pv_at); pv_hist[b]++; pv_at = -1; }
                     last_rd = t->map_do;
                     if (A.tag == 1) {           // a register: words 0, 1
                         if ((A.a & 0x1e) == 0) c_frame = last_rd;
@@ -330,6 +338,10 @@ int main(int argc, char** argv) {
     const char* cn[3] = {"tiles", "sprites", "cpu"};
     for (int i = 0; i < 3; i++) fprintf(stderr, "psram %-7s %10u reads (%7.0f a frame), %.1f clocks on average, %u at most\n", cn[i], P.st_n[i], P.st_n[i] / (double)(frame ? frame : 1), P.st_n[i] ? P.st_wait[i] / (double)P.st_n[i] : 0.0, P.st_wmax[i]);
     fprintf(stderr, "sprites (GA22): %u columns drawn (%u from the column cache), %u dropped at a line's end, %u lines cut short, the longest fetch %u clocks\n", G.st_cols, G.st_hits, G.st_drop, G.st_short, G.st_wmax);
+    { long n = 0; for (int i = 0; i < 64; i++) n += pv_hist[i];
+      fprintf(stderr, "window picture reads %ld: clocks (40 MHz) from the read's start until the word is in the window:", n);
+      long cum = 0; for (int i = 0; i < 64; i++) if (pv_hist[i]) { cum += pv_hist[i]; fprintf(stderr, " %s%d:%ld", i == 63 ? "never:" : "", i, pv_hist[i]); }
+      fprintf(stderr, "\n"); }
     fprintf(stderr, "the core: started %d, pictures %d; the console checked %ld pictures through the window: %ld wrong (%ld pixels), %ld flagged cut (the last good one shown), %ld in the fixed palette, %ld packed\n", (int)t->on, pics_core, checked, bad_pics, bad_px, cut_pics, fixed_pics, packed_pics);
     if (cache_on) for (int i = 0; i < 2; i++) fprintf(stderr, "cache (%s): %ld reads; hits with 256 / 512 / 1024 entries: %.1f / %.1f / %.1f %%\n", i ? "sprites" : "tiles", cn_[i],
         100.0 * chit[i][0] / (cn_[i] ? cn_[i] : 1), 100.0 * chit[i][1] / (cn_[i] ? cn_[i] : 1), 100.0 * chit[i][2] / (cn_[i] ? cn_[i] : 1));

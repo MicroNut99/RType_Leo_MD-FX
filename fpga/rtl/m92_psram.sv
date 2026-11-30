@@ -78,10 +78,7 @@ function [2:0] next_job(input int c);       // {valid, channel}
             if (r_v[k] && (c == 0 ? r_done0[k] : r_done1[k]) + ((c_busy[c] && c_ch[c] == k) ? 2'd1 : 2'd0) < r_need[k])
                 next_job = {1'b1, k[1:0]};
         end
-        // (fit 16, docs/23-25) ...but never ahead of a tile row: GA23's three layers ask for their rows one after another and
-        // each must be back within 48 clocks (its next load) - a tile row late is 8 wrong pixels on that line
-        if (r_v[2] && r_t[2] >= CPU_WAIT && (c == 0 ? r_done0[2] : r_done1[2]) < r_need[2] &&
-            !(r_v[0] && (c == 0 ? r_done0[0] : r_done1[0]) + ((c_busy[c] && c_ch[c] == 2'd0) ? 2'd1 : 2'd0) < r_need[0])) next_job = 3'b110;
+        if (r_v[2] && r_t[2] >= CPU_WAIT && (c == 0 ? r_done0[2] : r_done1[2]) < r_need[2]) next_job = 3'b110;
     end
 endfunction
 
