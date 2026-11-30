@@ -41,3 +41,20 @@ kept: nothing on the SRAM's write path). Gun Force II, 1,150 frames from power-o
 
 The kit: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX\fpga\fit19\` - `build_m92_fit19r.bat`,
 `build_m92_fit19g.bat` (five seeds each, fit 10b's SRAM-side register places, each seed's pin report).
+
+## 4. Fit 19 built (15:20-15:36), five seeds a game; the pins (slow model)
+
+| Seed | R-Type Leo: A read / WE past the address | Gun Force II |
+|---|---|---|
+| 1 | **28.9 / 2.0** (rbf b7ec1f6d) | 29.4 / 2.9 |
+| 2 | 31.4 / 2.4 | **29.9 / 1.9** (rbf 981766ed) |
+| 3 | 30.1 / 1.3 | 32.6 / 1.5 |
+| 4 | 31.6 / 0.7 | 28.2 / 3.6 |
+| 5 | 31.6 / 3.8 | 30.1 / 0.0 |
+
+For reference: fit 10b 28.1 / 1.6; the cores the console ran on 30 Nov, both booting, R-Type Leo's RAM test OK: fit 18Lr seed
+3 27.5 / 2.1, fit 18Lg 28.7 / 1.5; fit 17 seed 3 (Gun Force II booted and played on it) 29.1 / 2.2. The choice keeps both
+figures inside what has run: R-Type Leo seed 1, Gun Force II seed 2 (seed 4 reads faster but its write enable is 3.6 ns
+past the address, more than anything that has run). Timing met on both (worst slack +0.11 ns).
+
+Kits: `RType_Leo_MD-FX\sd_v15_fit19r` (V15, CORE 0121), `GunForce2\sd_v15_fit19g` (V15, CORE 0122).
