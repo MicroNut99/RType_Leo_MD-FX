@@ -33,6 +33,7 @@ The M92 core lives here (`fpga/`) and is shared with [GunForce 2 32X CD-FX](http
 | [docs/21](docs/21_FIT_12_THE_SRAMS_PINS_MEASURED.md), 29 Nov 2026 | Fit 11 failed on the console (RAM test NG). The SRAM pins measured: a read 28-32 ns of 25, the write enable over the address change - fit 12: a centred write pulse, pin constraints | bench 0 wrong; the fit: owner's Quartus |
 | [docs/22](docs/22_FIT_13_THE_WRITE_PULSE_WIDER.md), 29 Nov 2026 | Fit 12 failed the RAM test every time: the gated write was 8.65 ns at the chip (CE / WE / byte enables 3.85 ns apart). Fit 13: the gate 2.5-17.5 ns | the fit: owner's Quartus |
 | [docs/23](docs/23_FIT_14_THE_TILE_ROWS_LATE.md), 29 Nov 2026 | The stray lines found: GA23 tile rows back late (the CPU rule ahead of them) - reproduced in the bench from power-on, fixed: Gun Force II's pit screen equal to MiSTer's core | bench; the fit: owner's Quartus |
+| [docs/24](docs/24_FIT_15_THE_WRITE_ENDS_BEFORE_THE_ADDRESS_MOVES.md), 29 Nov 2026 | Fit 13 on the console: RAM test NG (gated writes dead); Gun Force II's lines as before (no docs/23 fix in it). Fit 14 not shipped (its write runs into the next address); fit 15: the tile-row fix + constrained whole-clock writes | the fit: owner's Quartus |
 
 You need your own `rtypeleo` ROM set. None of it is in this repository.
 Work folder: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX`. Read [CLAUDE.md](CLAUDE.md) first.
