@@ -58,3 +58,14 @@ figures inside what has run: R-Type Leo seed 1, Gun Force II seed 2 (seed 4 read
 past the address, more than anything that has run). Timing met on both (worst slack +0.11 ns).
 
 Kits: `RType_Leo_MD-FX\sd_v15_fit19r` (V15, CORE 0121), `GunForce2\sd_v15_fit19g` (V15, CORE 0122).
+
+## 5. Gun Force II's title against MiSTer's core (fit 19's logic, 1,500 frames from power-on)
+
+- Frames 700-1,494 (the self test, the pit, the logo rising, the still title from ~1,420): **no frame of fit 19's differs
+  from MiSTer's by dashes**; 30 frames differ as whole pictures (the logo's movement a frame apart: timing). 0 late rows.
+- MiSTer's still title is still: 122 of the last frames equal the next one. So the dashes the console shows on the
+  title's lines 8-16 (x 71-104) - on today's core and on fit 17's video alike - are **not the game's animation and not
+  the late tile rows**: the bench does not draw them. A second fault, the console's only, open. (Fit 10b's logic on the
+  pit screen: 46,351 rows flagged late in 1,150 frames, yet its pictures there equal MiSTer's - a late row is not always a
+  wrong pixel; R-Type Leo's demo is where it shows.)
+- Next: the still title on fit 19 on the console, measured the same way (each frame against the median), says what is left.
