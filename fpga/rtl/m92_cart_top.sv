@@ -36,6 +36,14 @@ wire [31:0] bg_d; wire [63:0] sp_d, cpu_d;
 wire [14:0] rgb15;
 wire [17:0] w_addr, c_addr; wire [15:0] w_data, c_data; wire w_req, w_ack, c_req, c_ack;
 wire [8:0] cfg_board; wire [23:0] cfg_dip; wire [7:0] cfg_top;
+// (fit 18, docs/29) a core for one game: M92_GAME_BOARD (Quartus VERILOG_MACRO, the kit's .qsf) fixes the board byte - R-Type
+// Leo 9'h000, Gun Force II 9'h006, as the 68000 writes them - so the board's choices are constants; without it, fit 10b's
+// (the load port's byte). Nothing else changes: the SRAM, PSRAM, writer and window logic are fit 10b's.
+`ifdef M92_GAME_BOARD
+wire [8:0] game_board = `M92_GAME_BOARD;
+`else
+wire [8:0] game_board = cfg_board;
+`endif
 wire [11:0] pad, pad2; wire pause, paused, srst; wire [14:0] poke_a; wire [1:0] poke_be; wire [7:0] poke_d; wire poke_req;
 wire [1:0] lock, front; wire [15:0] front_frame, frames; wire [7:0] lost;
 
@@ -61,7 +69,7 @@ wire [15:0] dg_cols, dg_hits, dg_short;   // (fit 10, docs/11) GA22's counts for
 
 m92 core(
     .clk_sys(clk_sys), .clk_ram(clk_sys),
-    .reset_n(core_rst_n), .ce_pix(ce_pix), .board_cfg(board_cfg_t'(cfg_board)), .z80_reset_n(1'b1),
+    .reset_n(core_rst_n), .ce_pix(ce_pix), .board_cfg(board_cfg_t'(game_board)), .z80_reset_n(1'b1),
     .R(R), .G(G), .B(B), .HSync(HSync), .VSync(VSync), .HBlank(HBlank), .VBlank(VBlank),
     .AUDIO_L(), .AUDIO_R(),
     .coin({2'd0, pad2[11], pad[11]}), .start_buttons({2'd0, pad2[10], pad[10]}), .p1_input(pad[9:0]), .p2_input(pad2[9:0]), .p3_input(10'd0), .p4_input(10'd0),

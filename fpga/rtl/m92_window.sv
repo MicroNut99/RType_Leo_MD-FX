@@ -204,7 +204,11 @@ always_ff @(posedge clk) begin
         4'd3: map_do <= {7'd0, s_wp};
         4'd4: map_do <= 16'h4D39;
         4'd5: map_do <= {8'd0, lost};
+`ifdef M92_VERSION
+        4'd6: map_do <= `M92_VERSION;   // (fit 18, docs/29: 0x0111 R-Type Leo's core, 0x0112 Gun Force II's)
+`else
         4'd6: map_do <= 16'h0103;   // (fit 10, docs/11: GA22's column cache; 0x0102 fit 9, 0x0101 fit 8)
+`endif
         4'd7: map_do <= {13'd0, paused, armed, on};
         4'd8: map_do <= peek_q;
         4'd9: map_do <= {15'd0, peek_pend | pk_wait | peek_go};

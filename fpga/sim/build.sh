@@ -27,7 +27,7 @@ else
 fi
 verilator --cc --exe --build -j 2 -O3 --x-assign fast --x-initial fast --noassert -Wno-fatal -Wno-lint -Wno-style \
   -Wno-TIMESCALEMOD -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC -Wno-UNOPTFLAT -Wno-MULTIDRIVEN -Wno-CASEINCOMPLETE \
-  "$H/debug.vlt" ${RAMSTAT:+-DRAMSTAT} --top-module $TOP --Mdir "$B" -CFLAGS "-O2" \
+  "$H/debug.vlt" ${RAMSTAT:+-DRAMSTAT} ${VDEFS:-} --top-module $TOP --Mdir "$B" -CFLAGS "-O2" \
   -I"$R" -I"$R/nec_core" \
   "$R/m92_pkg.sv" "$R/nec_core/types.sv" "$R/nec_core/alu.sv" "$R/nec_core/nec_divider.sv" "$R/nec_core/bus_control_unit.sv" \
   "$R/nec_core/nec_decode.sv" "$R/nec_core/v33.sv" \
