@@ -39,6 +39,7 @@ The M92 core lives here (`fpga/`) and is shared with [GunForce 2 32X CD-FX](http
 | [docs/27](docs/27_ARES_THE_WINDOW_TIMING_AND_FIT_17.md), 29 Nov 2026 | ares: the console's window timing (~840 ns a word; `win`, and `everdrive` already matches), fit 17 in the model with new RTL recordings; fit 17 built, seed 3 closest to 10b | kits `sd_v13_fit17`; ares main `900ed9e` |
 | [docs/28](docs/28_FIT_17_RAM_NG_V15_THE_LINE_TABLE.md), 29 Nov 2026 | Fit 17 fails R-Type's RAM test on the console (as fits 11-13): back to fit 10b, no more SRAM write changes. V15: the long lines are line table words - packed table written by the program, run-length table read again | kits `sd_v15` (V15 + fit 10b) |
 | [docs/29](docs/29_FIT_18_A_CORE_FOR_EACH_GAME.md), 29 Nov 2026 | Fit 18: a core for each game - fit 10b exactly, the board byte fixed (R-Type Leo 0x00 / Gun Force II 0x06), versions 0x0111 / 0x0112 | bench: every frame equal to fit 10b's, both games; the fit: owner's Quartus |
+| [docs/30](docs/30_FIT_19_THE_DASHES_ARE_LATE_TILE_ROWS.md), 30 Nov 2026 | The dashes in the owner's outline reproduced: fit 10b's logic against MiSTer's core in R-Type Leo's demo, 325 of 413 frames differ (late tile rows); with the tile-row rule 0. Fit 19 = the per-game cores + the rule, the SRAM path fit 10b's | bench equal to MiSTer; the fit: owner's Quartus |
 
 You need your own `rtypeleo` ROM set. None of it is in this repository.
 Work folder: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX`. Read [CLAUDE.md](CLAUDE.md) first.
