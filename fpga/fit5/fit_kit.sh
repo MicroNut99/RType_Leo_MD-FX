@@ -37,10 +37,13 @@ set_clock_groups -asynchronous -group [get_clocks {CLK}] -group [get_clocks {*pl
 # (fit 12, docs/21) the SRAM's pins: an access a 25 ns clock with a 10 ns chip. The address out within 8.5 ns, the data in
 # with 5.5 ns of setup: 8.5 + 10 + 5.5 = 24. (Fit 10b had 11.3 and 6.7: 28.1; fit 11 13.5 and 8.8: 32.3 - its RAM test failed.)
 set c40 [get_clocks {*pll_inst*clk\[0\]}]
-set_output_delay -clock $c40 -max 16.5 [get_ports {SRM_A[*] SRM_OEn SRM_CEn}]
-set_output_delay -clock $c40 -min 0.0 [get_ports {SRM_A[*] SRM_OEn SRM_CEn}]
+set_output_delay -clock $c40 -max 16.5 [get_ports {SRM_A[*] SRM_OEn}]
+set_output_delay -clock $c40 -min 0.0 [get_ports {SRM_A[*] SRM_OEn}]
 set_input_delay -clock $c40 -max 19.5 [get_ports {SRM_D[*]}]
 set_input_delay -clock $c40 -min 6.0 [get_ports {SRM_D[*]}]
+# (fit 13) the EverDrive's own MCU interface (pi_io on FCI_SCK) also reaches these pins: another clock, not these constraints
+set_false_path -from [get_clocks {FCI_SCK}] -to [get_ports {SRM_A[*] SRM_OEn}]
+set_false_path -from [get_ports {SRM_D[*]}] -to [get_clocks {FCI_SCK}]
 SDC
 cp $R/fit5/io.tcl $P/io.tcl
 cat > $O/build_m92_$STEP.bat <<BAT

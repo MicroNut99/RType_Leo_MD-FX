@@ -770,7 +770,7 @@ int main(void)
     uint32_t cut = 0, fixed = 0, words = 0, packed_n = 0;
     /* (docs/12) the FULL line: GA22's counts (fit 10's registers 10-12, read each picture: 16 bits wrap within a second),
        the copy's nanoseconds a word and its share of the second, the blanks each picture was held */
-    const uint16_t ver = M_R(R_VER); const int fitn = ver >= 0x0105 ? 12 : ver >= 0x0104 ? 11 : ver >= 0x0103 ? 10 : ver >= 0x0102 ? 9 : ver >= 0x0101 ? 8 : 7;
+    const uint16_t ver = M_R(R_VER); const int fitn = ver >= 0x0106 ? 13 : ver >= 0x0105 ? 12 : ver >= 0x0104 ? 11 : ver >= 0x0103 ? 10 : ver >= 0x0102 ? 9 : ver >= 0x0101 ? 8 : 7;
     uint16_t dg_last[3] = { 0, 0, 0 }; uint32_t dg_acc[3] = { 0, 0, 0 }, dg_show[3] = { 0, 0, 0 };
     if (fitn >= 10) for (int k = 0; k < 3; k++) dg_last[k] = M_R(R_DG(k));
     uint32_t copy_sum = 0, copy_words = 0, copy_sum_s = 0, ns_word = 0, held_s[3] = { 0, 0, 0 }, slow_s = 0;

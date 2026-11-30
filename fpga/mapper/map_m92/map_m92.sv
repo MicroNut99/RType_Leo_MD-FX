@@ -39,7 +39,7 @@ module map_m92(
 	wire [4:0] clk40_v;
 	altpll #(
 		.bandwidth_type("AUTO"), .clk0_divide_by(5), .clk0_duty_cycle(50), .clk0_multiply_by(4), .clk0_phase_shift("0"),
-		.clk1_divide_by(5), .clk1_duty_cycle(50), .clk1_multiply_by(4), .clk1_phase_shift("6250"),
+		.clk1_divide_by(5), .clk1_duty_cycle(60), .clk1_multiply_by(4), .clk1_phase_shift("2500"),
 		.compensate_clock("CLK0"), .inclk0_input_frequency(20000), .intended_device_family("Cyclone IV E"),
 		.lpm_type("altpll"), .operation_mode("NORMAL"), .pll_type("AUTO"),
 		.port_clk0("PORT_USED"), .port_clk1("PORT_USED"), .port_clk2("PORT_UNUSED"), .port_clk3("PORT_UNUSED"),
@@ -47,12 +47,13 @@ module map_m92(
 		.width_clock(5)
 	) pll_inst (.inclk({1'b0, clk}), .clk(clk40_v), .locked(pll_locked));
 	assign clk40 = clk40_v[0];
-	// (fit 12, docs/21) THE SRAM'S WRITE PULSE. Until fit 11 the write enable, the address and the data all left
-	// flip-flops on the same edge; the pins' measured delays (report_datasheet, fits 10b and 11) let the enable fall up
-	// to 4 ns before the address had settled and rise up to 3 ns after it had gone: a write could touch the word
-	// before or the word after. Now the enable is low only in the middle of the clock: a gate high from 6.25 to
-	// 18.75 ns (two flip-flops on the PLL's second output, 40 MHz a quarter clock late), the address and the data
-	// around it for the whole 25.
+	// (fit 13, docs/22) THE SRAM'S WRITE PULSE. Until fit 11 the write enable, the address and the data all left
+	// flip-flops on the same edge: measured at the pins (report_datasheet), the enable could fall before the address
+	// had settled and rise after it had gone. Fit 12 gated the enables to the middle of the clock (6.25-18.75 ns): the
+	// game's RAM test failed every time - krikzz's top.sv makes CE, WE and the byte enables from the same signals, and
+	// they reach their pins 3.85 ns apart, so the chip saw a write of 8.65 ns (measured, we2.tcl). Fit 13: the gate
+	// from 2.5 to 17.5 ns (the PLL's second output, 2.5 ns late, 60 % high): CE low 10.5-25.5, WE low 14.35-29.55,
+	// all three low for 11.15 ns; the address stands from 10.4 to 30.9 ns.
 	wire clk40q = clk40_v[1];
 	reg wg_p = 1'b0, wg_n = 1'b0;
 	always @(posedge clk40q) wg_p <= ~wg_p;
