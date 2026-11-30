@@ -70,3 +70,16 @@ mapper's registers, `m92_sram`'s `sram_we_n` and `sram_be_n`; the rest of the ke
 Gun Force II's core is the closest to fit 10b of any build since: kit `GunForce2\sd_v15_fit18g` (V15 + fit 18Lg), beside
 `sd_v15` (V15 + fit 10b). R-Type Leo's is not shipped; `build_m92_fit18Lr_seeds.bat` builds it with the same places and
 seeds 2-5.
+
+## R-Type Leo's core, seeds 2-5 with the same places (23:41)
+
+| Seed | A read | WE rises after the address moves | rbf |
+|---|---|---|---|
+| 2 | 32.7 | 3.7 | 95876e09 |
+| **3** | **27.5** | **2.1** | **9b19d73e** |
+| 4 | 29.6 | 1.2 | e1212cfe |
+| 5 | 30.1 | 0.6 | 1da0b8b7 |
+
+Seed 3: the fastest read of any build (fit 10b 28.1), its write 0.5 ns later than fit 10b's. Kit
+`RType_Leo_MD-FX\sd_v15_fit18r` (V15 + seed 3, version 0x0111). The owner tests the new cores only: `sd_v15_fit18r`,
+`GunForce2\sd_v15_fit18g`.
