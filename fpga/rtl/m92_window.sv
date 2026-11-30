@@ -81,9 +81,7 @@ wire w26 = bus_ce && bus_addr[23:19] == 5'd26;
 wire pic_zone = w26 && bus_addr[18] == 1'b0;
 wire reg_zone = w26 && bus_addr[18:8] == 11'h400;
 wire snd_zone = w26 && bus_addr[18:10] == 9'h138;
-// (fit 11, docs/20) the whole of bank 26 is the window's: its strobes (the lock, the pad, the poke, the pause) were
-// read from PSRAM chip 1 by the mapper - a chip taken from the core for each
-assign ours = armed && w26;
+assign ours = armed && (pic_zone || reg_zone || snd_zone);
 
 // ---- reads that do something: the address the same three samples running, CE and OE down
 reg [23:1] ra1, ra2, ra3; reg rd1, rd2, rd3, rd_taken;
@@ -206,7 +204,7 @@ always_ff @(posedge clk) begin
         4'd3: map_do <= {7'd0, s_wp};
         4'd4: map_do <= 16'h4D39;
         4'd5: map_do <= {8'd0, lost};
-        4'd6: map_do <= 16'h0108;   // (fit 15: docs/24; 0x0107 fit 14; 0x0106 fit 13, 0x0105 fit 12, 0x0104 fit 11)
+        4'd6: map_do <= 16'h010A;   // (fit 17: fit 10b + docs/23's tile-row rule + docs/26's write gap; 0x0109 fit 16)
         //   // (fit 10, docs/11: GA22's column cache; 0x0102 fit 9, 0x0101 fit 8)
         4'd7: map_do <= {13'd0, paused, armed, on};
         4'd8: map_do <= peek_q;

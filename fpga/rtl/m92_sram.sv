@@ -85,11 +85,16 @@ assign n_be[0] = cpu_we; assign n_be[1] = {2{vram_we}}; assign n_be[2] = {2{buf_
 wire n_wr [3];
 assign n_wr[0] = |cpu_we; assign n_wr[1] = vram_we; assign n_wr[2] = buf_we;
 
-reg c_valid [3]; reg c_old [3];
+// (fit 17, docs/26) never two writes in clocks running: the write enable stayed low from one to the next while the
+// address changed - the chip was never released between them, and the word can land at any address passed through on
+// the way (the bench: ~120 such pairs a frame in R-Type Leo). A write candidate waits a clock after a write; reads don't.
+reg last_wr;
+reg c_valid [3]; reg c_old [3]; reg c_go [3];
 always_comb begin
     for (int k = 0; k < 3; k++) begin
         c_old[k] = p_pend[k] && !(n_new[k] && !p_wr[k]);   // a waiting write goes first; a waiting read is replaced
         c_valid[k] = c_old[k] | n_new[k];
+        c_go[k] = c_valid[k] && !(last_wr && (c_old[k] ? p_wr[k] : n_wr[k]));
     end
 end
 reg [1:0] pick; reg pick_ok;
@@ -99,11 +104,11 @@ wire [8:0] slack0 = (c_old[0] && p_reread[0] && !p_wr[0]) ? {1'b0, D_VRAM} :
 wire [8:0] slack1 = {1'b0, D_VRAM} - (c_old[1] ? {1'b0, p_age[1]} : 9'd0);
 wire [8:0] slack2 = {1'b0, D_BUF} - (c_old[2] ? {1'b0, p_age[2]} : 9'd0);
 always_comb begin
-    pick_ok = c_valid[0] | c_valid[1] | c_valid[2];
+    pick_ok = c_go[0] | c_go[1] | c_go[2];
     pick = 2'd0;
-    if (c_valid[0] && (!c_valid[2] || $signed(slack0) <= $signed(slack2)) && (!c_valid[1] || $signed(slack0) <= $signed(slack1))) pick = 2'd0;
-    else if (c_valid[2] && (!c_valid[1] || $signed(slack2) <= $signed(slack1))) pick = 2'd2;
-    else if (c_valid[1]) pick = 2'd1;
+    if (c_go[0] && (!c_go[2] || $signed(slack0) <= $signed(slack2)) && (!c_go[1] || $signed(slack0) <= $signed(slack1))) pick = 2'd0;
+    else if (c_go[2] && (!c_go[1] || $signed(slack2) <= $signed(slack1))) pick = 2'd2;
+    else if (c_go[1]) pick = 2'd1;
 end
 wire        k_wr = c_old[pick] ? p_wr[pick] : n_wr[pick];
 wire [17:0] k_a  = c_old[pick] ? p_a[pick] : n_a[pick];
@@ -113,14 +118,14 @@ wire        k_rr = c_old[pick] ? p_reread[pick] : (pick == 2'd0 && (|cpu_we) && 
 wire [7:0]  k_age = c_old[pick] ? p_age[pick] : 8'd0;
 
 // the writer's word goes in a clock the core and the console leave free
-assign w_ack = !reset && w_req && !pick_ok && !(c_req && !c_busy);
+assign w_ack = !reset && !last_wr && w_req && !pick_ok && !(c_req && !c_busy);
 
 integer i;
 always_ff @(posedge clk) begin
     if (reset) begin
         for (i = 0; i < 3; i = i + 1) begin p_pend[i] <= 1'b0; p_reread[i] <= 1'b0; st_req[i] <= 0; st_wait[i] <= 0; st_wmax[i] <= 0; end
         st_lost <= 0;
-        f_valid <= 1'b0; sram_we_n <= 1'b1; sram_dq_oe <= 1'b0; c_ack <= 1'b0; f_con <= 1'b0; c_busy <= 1'b0;
+        f_valid <= 1'b0; last_wr <= 1'b0; sram_we_n <= 1'b1; sram_dq_oe <= 1'b0; c_ack <= 1'b0; f_con <= 1'b0; c_busy <= 1'b0;
         l_cpu_a <= 15'h7fff; l_vram_a <= 15'h7fff; l_buf_a <= 13'h1fff; w_buf_a <= 13'h1fff; w_cpu_a <= 15'h7fff;
     end else begin
         // the read that ran last clock: its data is on the pins now
@@ -156,6 +161,7 @@ always_ff @(posedge clk) begin
         end
 
         // this clock's access
+        last_wr <= (pick_ok && k_wr) || (!pick_ok && !(c_req && !c_busy) && w_req && !last_wr);
         f_valid <= pick_ok;
         f_port <= pick;
         sram_we_n <= 1'b1; sram_dq_oe <= 1'b0;
@@ -164,7 +170,7 @@ always_ff @(posedge clk) begin
         if (!pick_ok) begin
             // a free clock: the console's read, else the writer's word
             if (c_req && !c_busy) begin sram_a <= c_addr; sram_be_n <= 2'b00; f_con <= 1'b1; c_busy <= 1'b1; end
-            else if (w_req) begin
+            else if (w_req && !last_wr) begin
                 sram_a <= w_addr; sram_we_n <= 1'b0; sram_dq_oe <= 1'b1; sram_dq_o <= w_data; sram_be_n <= ~w_be;
                 if (w_addr[17:15] == 3'd0) w_cpu_a <= 15'h7fff;   // (a poke into the CPU's RAM: its held word read again)
             end

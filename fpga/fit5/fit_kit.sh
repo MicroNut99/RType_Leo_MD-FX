@@ -34,23 +34,7 @@ cat > $P/m92.sdc <<'SDC'
 # m92.sdc - R-Type Leo MD-FX docs/06: the M92 core on the PLL's 40 MHz; krikzz's mapper on the 50 MHz CLK. The core
 # meets the cart's bus only through m92_window.sv, which samples it three times before acting (asynchronous to both).
 set_clock_groups -asynchronous -group [get_clocks {CLK}] -group [get_clocks {*pll_inst*}]
-# (fit 15, docs/24) the SRAM's pins, against the core's clock. A write keeps WE, CE and the byte enables low for the
-# whole clock (fit 10b's way: the only one the console has run without RAM test failures); the address and the data
-# must change only after WE has risen: WE / CE / LB / UB out within 9.0 ns, the address and the data not before 9.5 ns
-# nor after 11.5 ns (a read: 11.5 + 10 + the data's setup). (The numbers are the datasheet report's; the constraints
-# see the same pins 3.74 ns later - fits 13, 14: the reference's own clock path - so 3.74 is added below.)
-set c40 [get_clocks {*pll_inst*clk\[0\]}]
-set_output_delay -clock $c40 -max [expr 25.0 - 9.0 - 3.74] [get_ports {SRM_WEn SRM_CEn SRM_LBn SRM_UBn}]
-set_output_delay -clock $c40 -min 0.0 [get_ports {SRM_WEn SRM_CEn SRM_LBn SRM_UBn}]
-set_output_delay -clock $c40 -max [expr 25.0 - 11.5 - 3.74] [get_ports {SRM_A[*] SRM_D[*] SRM_OEn}]
-set_output_delay -clock $c40 -min [expr -(9.5 + 3.74)] [get_ports {SRM_A[*] SRM_D[*]}]
-set_input_delay -clock $c40 -max 19.5 [get_ports {SRM_D[*]}]
-set_input_delay -clock $c40 -min 6.0 [get_ports {SRM_D[*]}]
-# the EverDrive's own MCU interface (pi_io on FCI_SCK) also reaches these pins: another clock, not these constraints
-set_false_path -from [get_clocks {FCI_SCK}] -to [get_ports {SRM_*}]
-set_false_path -from [get_ports {SRM_D[*]}] -to [get_clocks {FCI_SCK}]
 SDC
-cp $R/fit5/io.tcl $P/io.tcl
 cat > $O/build_m92_$STEP.bat <<BAT
 @echo off
 rem R-Type Leo MD-FX (docs/06), $STEP: the whole cart - krikzz's map_ssf + the M92 core (SRAM, PSRAM, the picture
@@ -64,8 +48,6 @@ copy /y map_m92_$STEP\\output_files\\mega-pro.sta.summary %~dp0m92_${STEP}.sta.s
 copy /y map_m92_$STEP\\output_files\\mega-pro.map.summary %~dp0m92_${STEP}.map.summary.txt > nul
 copy /y map_m92_$STEP\\output_files\\mega-pro.fit.rpt %~dp0m92_${STEP}.fit.rpt.txt > nul
 copy /y map_m92_$STEP\\output_files\\mega-pro.rbf %~dp0m92_${STEP}_mega-pro.rbf > nul
-cd map_m92_$STEP
-"%Q%\\quartus_sta.exe" -t io.tcl %~dp0m92_${STEP}.io.txt > %~dp0m92_${STEP}_io.log 2>&1
 echo done > %~dp0done_${STEP}.txt
 BAT
 sed -i 's/$/\r/' $O/build_m92_$STEP.bat
