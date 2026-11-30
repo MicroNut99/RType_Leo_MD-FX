@@ -87,12 +87,19 @@ int main(int argc, char** argv) {
     uint32_t q_bg = 0, q_sp = 0, q_cpu = 0; long n_chk = 0, n_badrom = 0;
     int c_front_locked = 0; long fixed_pics = 0, packed_pics = 0;
     int cs = 0; int c_front = -1, c_frame = 0, c_n = 0; std::vector<uint16_t> c_buf; long checked = 0, bad_pics = 0, bad_px = 0, cut_pics = 0; int last_checked = -1;
+    long b2b = 0; std::map<int, long> b2b_f;
     long t_out[3] = {-1, -1, -1}, lat_max[3] = {0, 0, 0}, lat_h[3][64] = {}, n_late[3] = {0, 0, 0}; bool rq_d[3] = {false, false, false};
     std::map<int, long> late_f;
     while (frame < frames) {
         t->clk_sys = 1; t->eval();
         if (clk == 200) t->reset = 0;
         // SRAM
+        {   // (docs/26) the write enable low in two clocks running at two addresses: the chip is never released between them
+            static int pwe = 0; static uint32_t pa_w = 0;
+            int we = !t->sram_we_n; uint32_t aa = t->sram_a & 0x3ffff;
+            if (we && pwe && aa != pa_w) { b2b++; b2b_f[frame]++; }
+            pwe = we; pa_w = aa;
+        }
         {
             uint32_t a = t->sram_a & 0x3ffff;
             if (!t->sram_we_n) { uint16_t m = (t->sram_be_n & 1 ? 0 : 0x00ff) | (t->sram_be_n & 2 ? 0 : 0xff00); sram[a] = (sram[a] & ~m) | (t->sram_dq_o & m); }
@@ -315,6 +322,7 @@ int main(int argc, char** argv) {
     auto& P = t->rootp->vlSymsp->TOP__m92_cart_top__roms;
     auto& G = t->rootp->vlSymsp->TOP__m92_cart_top__core__ga22;
     const char* pn[3] = {"CPU", "VRAM", "BUF"};
+    { fprintf(stderr, "sram back-to-back writes (WE low two clocks running, the address changed): %ld; frames:", b2b); int n = 0; for (auto& p : b2b_f) if (n++ < 40) fprintf(stderr, " %d:%ld", p.first, p.second); fprintf(stderr, " (%d frames)\n", n); }
     for (int k = 0; k < 3; k++) { fprintf(stderr, "ga23 layer %d: rows late %ld, the longest wait %ld clocks; waits:", k, n_late[k], lat_max[k]); for (int l = 0; l < 64; l++) if (lat_h[k][l]) fprintf(stderr, " %d:%ld", l, lat_h[k][l]); fprintf(stderr, "\n"); }
     { fprintf(stderr, "ga23 frames with late rows:"); int n = 0; for (auto& p : late_f) { if (n++ < 200) fprintf(stderr, " %d:%ld", p.first, p.second); } fprintf(stderr, " (%d frames)\n", n); }
     for (int i = 0; i < 3; i++) fprintf(stderr, "sram %-4s %10u requests, waited %.3f clocks on average, %u at most\n", pn[i], S.st_req[i], S.st_req[i] ? S.st_wait[i] / (double)S.st_req[i] : 0.0, S.st_wmax[i]);
