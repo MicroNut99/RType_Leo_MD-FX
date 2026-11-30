@@ -206,7 +206,7 @@ always_ff @(posedge clk) begin
         4'd3: map_do <= {7'd0, s_wp};
         4'd4: map_do <= 16'h4D39;
         4'd5: map_do <= {8'd0, lost};
-        4'd6: map_do <= 16'h0106;   // (fit 13: docs/22; 0x0105 fit 12, 0x0104 fit 11)
+        4'd6: map_do <= 16'h0107;   // (fit 14: docs/23; 0x0106 fit 13, 0x0105 fit 12, 0x0104 fit 11)
         //   // (fit 10, docs/11: GA22's column cache; 0x0102 fit 9, 0x0101 fit 8)
         4'd7: map_do <= {13'd0, paused, armed, on};
         4'd8: map_do <= peek_q;

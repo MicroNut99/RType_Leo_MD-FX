@@ -87,6 +87,8 @@ int main(int argc, char** argv) {
     uint32_t q_bg = 0, q_sp = 0, q_cpu = 0; long n_chk = 0, n_badrom = 0;
     int c_front_locked = 0; long fixed_pics = 0, packed_pics = 0;
     int cs = 0; int c_front = -1, c_frame = 0, c_n = 0; std::vector<uint16_t> c_buf; long checked = 0, bad_pics = 0, bad_px = 0, cut_pics = 0; int last_checked = -1;
+    long t_out[3] = {-1, -1, -1}, lat_max[3] = {0, 0, 0}, lat_h[3][64] = {}, n_late[3] = {0, 0, 0}; bool rq_d[3] = {false, false, false};
+    std::map<int, long> late_f;
     while (frame < frames) {
         t->clk_sys = 1; t->eval();
         if (clk == 200) t->reset = 0;
@@ -129,6 +131,18 @@ int main(int argc, char** argv) {
             if (br) { uint32_t a = t->rootp->vlSymsp->TOP__m92_cart_top.bg_a >> 2; for (int k = 0; k < 3; k++) { uint32_t n = 256u << k; if (ctag[0][k][a % n] == a) chit[0][k]++; else ctag[0][k][a % n] = a; } cn_[0]++; }
             if (sr) { uint32_t a = t->rootp->vlSymsp->TOP__m92_cart_top.sp_a >> 3; for (int k = 0; k < 3; k++) { uint32_t n = 256u << k; if (ctag[1][k][a % n] == a) chit[1][k]++; else ctag[1][k][a % n] = a; } cn_[1]++; }
             (void)top;
+        }
+        // (docs/23) GA23's tile rows: a layer asks for the next tile's row when it loads the current one; if its row
+        // has not come back by its next load, the shifter takes the old row - 8 wrong pixels on that line
+        {
+            auto& S = t->rootp->vlSymsp->TOP__m92_cart_top__core;
+            bool rq[3] = {(bool)S.ga23__DOT__sdram__DOT__req_a, (bool)S.ga23__DOT__sdram__DOT__req_b, (bool)S.ga23__DOT__sdram__DOT__req_c},
+                 rd[3] = {(bool)S.ga23__DOT__sdram__DOT__rdy_a, (bool)S.ga23__DOT__sdram__DOT__rdy_b, (bool)S.ga23__DOT__sdram__DOT__rdy_c};
+            for (int k = 0; k < 3; k++) {
+                if (rd[k] && t_out[k] >= 0) { long l = clk - t_out[k]; if (l > lat_max[k]) lat_max[k] = l; if (l < 64) lat_h[k][l]++; else lat_h[k][63]++; t_out[k] = -1; }
+                if (rq[k] && !rq_d[k]) { if (t_out[k] >= 0) { n_late[k]++; late_f[frame]++; } t_out[k] = clk; }
+                rq_d[k] = rq[k];
+            }
         }
         // the console's bus
         if (clk > 300) {
@@ -301,6 +315,8 @@ int main(int argc, char** argv) {
     auto& P = t->rootp->vlSymsp->TOP__m92_cart_top__roms;
     auto& G = t->rootp->vlSymsp->TOP__m92_cart_top__core__ga22;
     const char* pn[3] = {"CPU", "VRAM", "BUF"};
+    for (int k = 0; k < 3; k++) { fprintf(stderr, "ga23 layer %d: rows late %ld, the longest wait %ld clocks; waits:", k, n_late[k], lat_max[k]); for (int l = 0; l < 64; l++) if (lat_h[k][l]) fprintf(stderr, " %d:%ld", l, lat_h[k][l]); fprintf(stderr, "\n"); }
+    { fprintf(stderr, "ga23 frames with late rows:"); int n = 0; for (auto& p : late_f) { if (n++ < 200) fprintf(stderr, " %d:%ld", p.first, p.second); } fprintf(stderr, " (%d frames)\n", n); }
     for (int i = 0; i < 3; i++) fprintf(stderr, "sram %-4s %10u requests, waited %.3f clocks on average, %u at most\n", pn[i], S.st_req[i], S.st_req[i] ? S.st_wait[i] / (double)S.st_req[i] : 0.0, S.st_wmax[i]);
     fprintf(stderr, "sram writes lost: %u\n", S.st_lost);
     const char* cn[3] = {"tiles", "sprites", "cpu"};

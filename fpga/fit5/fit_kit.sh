@@ -34,7 +34,7 @@ cat > $P/m92.sdc <<'SDC'
 # m92.sdc - R-Type Leo MD-FX docs/06: the M92 core on the PLL's 40 MHz; krikzz's mapper on the 50 MHz CLK. The core
 # meets the cart's bus only through m92_window.sv, which samples it three times before acting (asynchronous to both).
 set_clock_groups -asynchronous -group [get_clocks {CLK}] -group [get_clocks {*pll_inst*}]
-# (fit 12, docs/21) the SRAM's pins: an access a 25 ns clock with a 10 ns chip. The address out within 8.5 ns, the data in
+# (fit 12, 14: docs/21, 23) the SRAM's pins: an access a 25 ns clock with a 10 ns chip. The address out within 8.5 ns, the data in
 # with 5.5 ns of setup: 8.5 + 10 + 5.5 = 24. (Fit 10b had 11.3 and 6.7: 28.1; fit 11 13.5 and 8.8: 32.3 - its RAM test failed.)
 set c40 [get_clocks {*pll_inst*clk\[0\]}]
 set_output_delay -clock $c40 -max 16.5 [get_ports {SRM_A[*] SRM_OEn}]

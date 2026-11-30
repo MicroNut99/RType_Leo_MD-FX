@@ -39,26 +39,13 @@ module map_m92(
 	wire [4:0] clk40_v;
 	altpll #(
 		.bandwidth_type("AUTO"), .clk0_divide_by(5), .clk0_duty_cycle(50), .clk0_multiply_by(4), .clk0_phase_shift("0"),
-		.clk1_divide_by(5), .clk1_duty_cycle(60), .clk1_multiply_by(4), .clk1_phase_shift("2500"),
 		.compensate_clock("CLK0"), .inclk0_input_frequency(20000), .intended_device_family("Cyclone IV E"),
 		.lpm_type("altpll"), .operation_mode("NORMAL"), .pll_type("AUTO"),
-		.port_clk0("PORT_USED"), .port_clk1("PORT_USED"), .port_clk2("PORT_UNUSED"), .port_clk3("PORT_UNUSED"),
+		.port_clk0("PORT_USED"), .port_clk1("PORT_UNUSED"), .port_clk2("PORT_UNUSED"), .port_clk3("PORT_UNUSED"),
 		.port_clk4("PORT_UNUSED"), .port_clk5("PORT_UNUSED"), .port_locked("PORT_USED"), .port_inclk0("PORT_USED"),
 		.width_clock(5)
 	) pll_inst (.inclk({1'b0, clk}), .clk(clk40_v), .locked(pll_locked));
 	assign clk40 = clk40_v[0];
-	// (fit 13, docs/22) THE SRAM'S WRITE PULSE. Until fit 11 the write enable, the address and the data all left
-	// flip-flops on the same edge: measured at the pins (report_datasheet), the enable could fall before the address
-	// had settled and rise after it had gone. Fit 12 gated the enables to the middle of the clock (6.25-18.75 ns): the
-	// game's RAM test failed every time - krikzz's top.sv makes CE, WE and the byte enables from the same signals, and
-	// they reach their pins 3.85 ns apart, so the chip saw a write of 8.65 ns (measured, we2.tcl). Fit 13: the gate
-	// from 2.5 to 17.5 ns (the PLL's second output, 2.5 ns late, 60 % high): CE low 10.5-25.5, WE low 14.35-29.55,
-	// all three low for 11.15 ns; the address stands from 10.4 to 30.9 ns.
-	wire clk40q = clk40_v[1];
-	reg wg_p = 1'b0, wg_n = 1'b0;
-	always @(posedge clk40q) wg_p <= ~wg_p;
-	always @(negedge clk40q) wg_n <= wg_p;
-	wire wgate = wg_p ^ wg_n;
 
 	// the cart's reset into the core's clock
 	reg [2:0] rst_s;
@@ -91,7 +78,7 @@ module map_m92(
 		c_rom0.addr = p0_a; c_rom0.dati = 16'd0; c_rom0.oe = p0_oe; c_rom0.we_lo = 1'b0; c_rom0.we_hi = 1'b0;
 		c_rom1.addr = p1_a; c_rom1.dati = 16'd0; c_rom1.oe = p1_oe; c_rom1.we_lo = 1'b0; c_rom1.we_hi = 1'b0;
 		c_sram.addr = {4'd0, sr_a, 1'b0}; c_sram.dati = sr_dq; c_sram.oe = sr_we_n;
-		c_sram.we_lo = !sr_we_n & !sr_be_n[0] & wgate; c_sram.we_hi = !sr_we_n & !sr_be_n[1] & wgate;
+		c_sram.we_lo = !sr_we_n & !sr_be_n[0]; c_sram.we_hi = !sr_we_n & !sr_be_n[1];
 	end
 
 	always_comb begin
