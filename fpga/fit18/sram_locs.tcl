@@ -9,18 +9,30 @@ read_sdc
 update_timing_netlist
 set f [open $out w]
 set seen [dict create]
+set nport 0; set nkeep 0; set nloc 0
+proc esc {s} { return [string map {"\[" "\\\[" "\]" "\\\]"} $s] }
 proc emit {f k} {
-    upvar seen seen
-    set n [get_node_info -name $k]
+    upvar #0 seen seen nkeep nkeep nloc nloc
+    incr nkeep
+    set n [get_object_info -name $k]
     if {[dict exists $seen $n]} return
     dict set seen $n 1
-    if {[catch {get_node_info -location $k} loc]} return
+    set loc ""
+    if {[catch {get_node_info -location $k} loc]} {
+        set loc ""
+        foreach_in_collection x [get_nodes -nowarn [esc $n]] { catch {set loc [get_node_info -location $x]} }
+    }
+    puts "sram_locs: $n -> $loc"
     if {$loc eq "" || [string match "PIN_*" $loc] || [string match "IOIBUF*" $loc] || [string match "IOOBUF*" $loc]} return
+    incr nloc
     puts $f "set_location_assignment $loc -to \"$n\""
 }
 foreach_in_collection p [get_ports {SRM_*}] {
-    foreach_in_collection k [get_fanins $p] { emit $f $k }
-    foreach_in_collection k [get_fanouts $p] { emit $f $k }
+    incr nport
+    set pn [get_object_info -name $p]
+    foreach_in_collection k [get_fanins [get_ports [esc $pn]]] { emit $f $k }
+    foreach_in_collection k [get_fanouts [get_ports [esc $pn]]] { emit $f $k }
 }
 close $f
+puts "sram_locs: $nport ports, $nkeep keepers, $nloc placed"
 project_close

@@ -55,3 +55,18 @@ ares (same evening, the owner: "fix the broken merges so it can be compiled"): t
 push since the merges after v1.15 - Sapphire's `sapphire-huchost.hpp` (`dlfcn.h`) and the `mmx` child process (fork,
 pipes) are POSIX. Fixed on main (`f2e151a`): LoadLibrary / GetProcAddress on Windows, the mmx SNES Linux-only. Windows
 and Android builds green.
+
+## Fit 18L built (22:17-22:22; the first run's list was empty - the script's port names, fixed)
+
+`sram_locs.qsf`: 39 SRAM ports, 376 keepers on their paths, 51 registers placed (krikzz's `pi_io` / `sys_cfg` and the
+mapper's registers, `m92_sram`'s `sram_we_n` and `sram_be_n`; the rest of the keepers are the MD bus's pins).
+
+| Build | A read | WE rises after the address moves |
+|---|---|---|
+| fit 10b (its own report, the same `io.tcl`) | 28.1 ns | 1.6 ns |
+| **fit 18Lg, Gun Force II** (rbf 521ba043) | **28.7** | **1.5** |
+| fit 18Lr, R-Type Leo | 31.9 | 3.1 |
+
+Gun Force II's core is the closest to fit 10b of any build since: kit `GunForce2\sd_v15_fit18g` (V15 + fit 18Lg), beside
+`sd_v15` (V15 + fit 10b). R-Type Leo's is not shipped; `build_m92_fit18Lr_seeds.bat` builds it with the same places and
+seeds 2-5.
