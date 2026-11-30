@@ -1,9 +1,9 @@
 From 52b39ba0b8ad108fe47becc7d32efed61a335e38 Mon Sep 17 00:00:00 2001
 From: MicroNut99 <317976051+MicroNut99@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 19:02:35 -0800
-Subject: [PATCH 1/6] md/everdrive-pro: 'm92' - R-Type Leo MD-FX / Gun Force
- II's M92 core window as a replay of the core's RTL (M92_REPLAY), traps for
- cart ROM reads once it runs
+Subject: [PATCH] md/everdrive-pro: 'm92' - R-Type Leo MD-FX / Gun Force II's
+ M92 core window as a replay of the core's RTL (M92_REPLAY), traps for cart
+ ROM reads once it runs
 
 Local branch for RType_Leo_MD-FX docs/07; not pushed (the owner's call).
 
@@ -263,11 +263,10 @@ index 0000000..9e992e8
 -- 
 2.43.0
 
-
 From b544ac4c2c92b9e73676a4047dd33793ac00a9de Mon Sep 17 00:00:00 2001
 From: MicroNut99 <317976051+MicroNut99@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 19:51:02 -0800
-Subject: [PATCH 2/6] m92: fit 8 (pause, reset, pokes, player 2), the effects'
+Subject: [PATCH] m92: fit 8 (pause, reset, pokes, player 2), the effects'
  banks counted apart, a time that never goes back
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -412,12 +411,10 @@ index 9e992e8..70b9566 100644
 -- 
 2.43.0
 
-
 From 6ce5b8128528c12600e9d029f47924ac7cb8f438 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 28 Nov 2026 20:04:35 -0800
-Subject: [PATCH 3/6] m92: the peek's registers (no game RAM in the replay:
- 0xFFFF)
+Subject: [PATCH] m92: the peek's registers (no game RAM in the replay: 0xFFFF)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01QNgw6XXBYbC8DwJuCJrZMo
@@ -441,13 +438,12 @@ index 70b9566..b39dbc1 100644
 -- 
 2.43.0
 
-
 From db985a0e9184d5b967278ff5973e994f382c6a0d Mon Sep 17 00:00:00 2001
 From: MicroNut99 <317976051+MicroNut99@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 21:13:40 -0800
-Subject: [PATCH 4/6] m92: the game's RAM (64 KB, M92_RAM dumps, pokes into it,
- the peek from it), fits 9 and 10 (versions 0x0102 / 0x0103, the first line),
- bank 31 writes are the save
+Subject: [PATCH] m92: the game's RAM (64 KB, M92_RAM dumps, pokes into it, the
+ peek from it), fits 9 and 10 (versions 0x0102 / 0x0103, the first line), bank
+ 31 writes are the save
 
 R-Type Leo 32X MD+FX docs/11: the high scores saved as MAME's hiscore plugin keeps them need the peek
 to answer from the game's RAM; the save (the EverDrive's battery RAM, bank 31) is no longer a trap.
@@ -584,12 +580,11 @@ index b39dbc1..7b2db22 100644
 -- 
 2.43.0
 
-
 From 7eaf190264705177bf013855bc13103b1ffbf42d Mon Sep 17 00:00:00 2001
 From: MicroNut99 <317976051+MicroNut99@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 21:14:00 -0800
-Subject: [PATCH 5/6] Release notes and README: v1.15 (the M92 cart core of
- R-Type Leo / Gunforce2 32X MD+FX, its game RAM, the save)
+Subject: [PATCH] Release notes and README: v1.15 (the M92 cart core of R-Type
+ Leo / Gunforce2 32X MD+FX, its game RAM, the save)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01QNgw6XXBYbC8DwJuCJrZMo
@@ -629,12 +624,11 @@ index f9155db..5c7e451 100644
 -- 
 2.43.0
 
-
 From eb5ba6b7ddb3f78950f8f62dd8385b750ba1c70e Mon Sep 17 00:00:00 2001
 From: MicroNut99 <317976051+MicroNut99@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 22:47:02 -0800
-Subject: [PATCH 6/6] m92: fit 10's registers 10-12 (GA22's counts) answer 0 in
- the replay
+Subject: [PATCH] m92: fit 10's registers 10-12 (GA22's counts) answer 0 in the
+ replay
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01QNgw6XXBYbC8DwJuCJrZMo
@@ -665,6 +659,236 @@ index 7b2db22..90be138 100644
        default: v = 0;
        }
        return true;
+-- 
+2.43.0
+
+From 37655415643e542c072de723b9c2d507de91ede5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 29 Nov 2026 18:59:51 -0800
+Subject: [PATCH] m32x: the console timing's 'win' - a cart core's window read
+ costs 4.7 SH2 clocks more (the board's sh2Window(); m92: bank 26's picture),
+ measured from the owner's R-Type Leo / Gunforce2 videos; m92: fits 16 / 17
+ (versions 0x0109 / 0x010A, 17 the default)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01QNgw6XXBYbC8DwJuCJrZMo
+---
+ README-CD32X.md                             |  8 ++++++++
+ ares/md/cartridge/board/board.hpp           |  3 +++
+ ares/md/cartridge/board/everdrive-pro.cpp   |  5 +++++
+ ares/md/cartridge/board/m92fx/m92fx_board.h | 11 ++++++++---
+ ares/md/m32x/bus-internal.cpp               | 12 ++++++++++--
+ ares/md/m32x/m32x.hpp                       |  4 +++-
+ 6 files changed, 37 insertions(+), 6 deletions(-)
+
+diff --git a/README-CD32X.md b/README-CD32X.md
+index 9f03445..4ea9bea 100644
+--- a/README-CD32X.md
++++ b/README-CD32X.md
+@@ -473,6 +473,14 @@ other SH2 copies. There the console takes **1.3x to 6x** the ares time, and ares
+ | Super Hang-On V31-V32 | SH2 road smoothing pass (master, SDRAM + frame buffer, 48 lines; the slave plays the sound) | FX **13-29 ms**, MAX 58-66 ms | FX ~10 ms | **1.3-2.9** |
+ | Super Hang-On V36 | the picture copy, run-length (master, cart -> frame buffer, SDRAM loop) | not read yet (panel off on V36/V37) | C 5.0 ms (8.3 before), FPS 60 | |
+ | Super Hang-On V23 (lock-up) | panel while frozen | FPS 44, ARC 60, PIC 60 | - | |
++| R-Type Leo / Gunforce2 MD+FX V13 (fit 10b) | the picture copy from the M92 core's window (master, primed 8-word lines; SCREEN DIAGS "C") | GF2 **29 ms** for 35,000 words, R-Type **24 ms** for 28,000 (~840 ns a word) | 21 ms / 15 ms for 24,000 (600-625 ns) before `win`; **29 ms / 21 ms with `win=4.7`** (v1.16) | 1.0 with `win` |
++
++**v1.16 (29 Nov 2026): the M92 core's window.** A cart core's window answers slower than the cart's memory (the M92
++core fills its two 8-word lines from its SRAM between the core's own accesses). Boards say which reads are the window
++(`sh2Window()`; the EverDrive PRO's `m92` model: bank 26 below + 0x40000, once the core runs) and the console timing
++charges each of them `win` more clocks (4.7: fitted to the two games above; `ARES_32X_TIMING=...,win=N` to try others,
++`stats.winRead` counts them). With it the copy times match the console's, and R-Type Leo's pictures a second drop
++to the console's 30 in Area 1 (a copy over a blank's 16.7 ms: two blanks a picture).
+ 
+ What would bring ares closer (none of it done yet): the two SH2s' contention on the cart bus during long copies
+ (a whole picture read by one SH2 while the other runs from the cart or SDRAM); the frame buffer's write FIFO when the
+diff --git a/ares/md/cartridge/board/board.hpp b/ares/md/cartridge/board/board.hpp
+index 482ee43..b93ba5c 100644
+--- a/ares/md/cartridge/board/board.hpp
++++ b/ares/md/cartridge/board/board.hpp
+@@ -24,6 +24,9 @@ struct Interface {
+   //an SH2 read of the cart while the 68000 holds RV = 1: a real cartridge is held off by the 32X until
+   //RV = 0; a board that answers the SH2 anyway, with garbage, returns true (the Mega EverDrive PRO)
+   virtual auto answersDuringRV() -> bool { return false; }
++  //an SH2 read of the cart that a cart core's window answers (the M92 core's picture, bank 26): the 32X charges it
++  //the extra wait measured on the console (timing key "win", M32X::Timing::winRead) on top of a cart read's
++  virtual auto sh2Window(n24 address) -> bool { return false; }
+   virtual auto vblank(bool line) -> void {}
+   virtual auto hblank(bool line) -> void {}
+   virtual auto power(bool reset) -> void {}
+diff --git a/ares/md/cartridge/board/everdrive-pro.cpp b/ares/md/cartridge/board/everdrive-pro.cpp
+index cb439b8..70558cd 100644
+--- a/ares/md/cartridge/board/everdrive-pro.cpp
++++ b/ares/md/cartridge/board/everdrive-pro.cpp
+@@ -702,6 +702,11 @@ struct EverDrivePro : Interface {
+   }
+ 
+   auto answersDuringRV() -> bool override { return true; }  //garbage, not held off (see the top)
++  auto sh2Window(n24 address) -> bool override {
++    if(!m92fx || !mf.on) return false;
++    u32 o = offset(address);
++    return (o >> 19) == M92Fx::Bank && (o & 0x7ffff) < 0x40000;   //(the picture: the registers answer at a cart read's pace)
++  }
+ 
+   //the EverDrive menu wipes the PSRAM (banks 0-29) before it starts a ROM (see the top): the pattern
+   auto wipePSRAM() -> void {
+diff --git a/ares/md/cartridge/board/m92fx/m92fx_board.h b/ares/md/cartridge/board/m92fx/m92fx_board.h
+index 90be138..588a2d6 100644
+--- a/ares/md/cartridge/board/m92fx/m92fx_board.h
++++ b/ares/md/cartridge/board/m92fx/m92fx_board.h
+@@ -8,7 +8,12 @@
+ //palette, the sound log, and that nothing reads the cart's ROM once the core runs.
+ //  M92_REPLAY=<file>   the recording (no file: the window answers, no pictures come)
+ //  M92_TRACE=1         a line a second
+-//  M92_FIT=7|8|9|10    the core: fit 7 (version 0x0100: none of fit 8's pause, reset, pokes, player 2), fit 8 (0x0101),
++//  M92_FIT=7|8|9|10|16|17   the core: fit 17 (0x010A, the default since 29 Nov 2026: fit 16 + an SRAM write never in the
++//                      clock after a write - R-Type Leo docs/26), fit 16 (0x0109: fit 10 + a CPU PSRAM read never ahead of a
++//                      tile row - docs/23-25); both inside the core: their effect is in the recording (record it from that
++//                      fit's RTL, tb_cart TB_DUMP), here only the version changes. The window's SH2 timing: the 32X's
++//                      timing key "win" (console: measured from the owner's videos, docs/27), charged per picture read.
++//                      Older: fit 7 (version 0x0100: none of fit 8's pause, reset, pokes, player 2), fit 8 (0x0101),
+ //                      fit 9 (0x0102: + the load port's word 2, the picture's first line of 240 - R-Type Leo docs/09;
+ //                      the recording was made with it, so here it is only shown), fit 10 (0x0103, the default: GA22's
+ //                      column cache, docs/11 - inside the core, so nothing here changes but the version; its
+@@ -41,7 +46,7 @@ struct M92Fx {
+   //what the console did (printed a second with M92_TRACE, and at the end)
+   u64 nFx = 0, nLock = 0, nPad = 0, nPic = 0, nReg = 0, nTorn = 0, nShRom = 0, nMdRom = 0, nMdVec = 0, nRomWr = 0, nShown = 0;
+   u64 lastTrace = 0;
+-  int fit = getenv("M92_FIT") ? atoi(getenv("M92_FIT")) : 10;
++  int fit = getenv("M92_FIT") ? atoi(getenv("M92_FIT")) : 17;
+   bool fit8 = fit >= 8, paused = false;
+   u16 top = 8; u64 nSave = 0, nPeek = 0;   //(fit 9's word 2; the 68000's writes to bank 31, the save - docs/11)
+   u64 pausedAt = 0, nPoke = 0, nPad2 = 0, nReset = 0; u32 pokeA = 0, lastPoke = 0;
+@@ -177,7 +182,7 @@ struct M92Fx {
+       case 3: v = (u16)swp; break;
+       case 4: v = 0x4D39; break;
+       case 5: v = 0; break;
+-      case 6: v = fit >= 10 ? 0x0103 : fit >= 9 ? 0x0102 : fit8 ? 0x0101 : 0x0100; break;
++      case 6: v = fit >= 17 ? 0x010A : fit >= 16 ? 0x0109 : fit >= 10 ? 0x0103 : fit >= 9 ? 0x0102 : fit8 ? 0x0101 : 0x0100; break;
+       case 7: v = (u16)((paused ? 4 : 0) | (armed ? 2 : 0) | (on ? 1 : 0)); break;
+       case 8: v = (u16)(gram[pokeA * 2] | gram[pokeA * 2 + 1] << 8); nPeek++;   //(the peek: the RAM model, even byte low)
+         if(trace && (nPeek <= 8 || (nPeek & (nPeek - 1)) == 0)) fprintf(stderr, "[m92] peek 0x%05x = 0x%04x (%llu peeks)\n", 0xe0000 + pokeA * 2, v, (unsigned long long)nPeek);
+diff --git a/ares/md/m32x/bus-internal.cpp b/ares/md/m32x/bus-internal.cpp
+index de5a8ec..3539b4a 100644
+--- a/ares/md/m32x/bus-internal.cpp
++++ b/ares/md/m32x/bus-internal.cpp
+@@ -57,7 +57,9 @@ auto M32X::readInternal(n1 upper, n1 lower, n32 address, n16 data) -> n16 {
+     stats.cartRead++;
+     {
+       bool second = (shm.active() ? shm.longHalf : shs.longHalf) == 2;
+-      busCharge(second ? timing.cartRead2 : timing.cartRead, timing.holdCart);
++      u32 c = second ? timing.cartRead2 : timing.cartRead, h = timing.holdCart;
++      if(timing.winRead && cartridge.child && cartridge.child->sh2Window(address)) { c += timing.winRead; if(h) h += timing.winRead; stats.winRead++; }
++      busCharge(c, h);
+     }
+     return cartridge.child->read(upper, lower, address, data);
+   }
+@@ -147,10 +149,15 @@ auto M32X::loadTiming() -> void {
+   //B1 benchmark on the console (effects 31.6-36.2 ms, backgrounds 84.6-85.1 ms; ares 34.4-35.3 and 85.4-86.1)
+   //with the probe's shared-bus lines kept (README-CD32X.md "Calibration against the games").  div=39: the
+   //SH-2's division unit (Hitachi SH7604 manual), a DIVU read during a division waits for it.
++  //win=4.7 (29 Nov 2026): a cart core's window (the M92 core's picture in bank 26, the board's sh2Window()) is slower than
++  //the cart's memory: its two 8-word lines are filled from the SRAM between the core's own accesses. Measured from the
++  //owner's console videos (SCREEN DIAGS "C"): Gunforce2 29 ms for 35,000 words, R-Type Leo 24 ms for 28,000 - ~840 ns a
++  //word against ares's 600-625 without it. 4.7 more clocks a read (9 reads an 8-word line with the primer) gives
++  //Gunforce2 29 ms (console 29) and R-Type Leo 21 ms for 24,000 words (console's rate: 20.6). R-Type Leo docs/27.
+   if(!strcmp(env, "console")) env = "fetch=1,cpu=1,mulp=2,lalt=1,"
+     "cart=7.6,cart2=8.3,cfill=1.8,sdr=9.7,sdr2=0,sdw=0.5,fill=10.3,"
+     "fbr=6.7,fbw=0.5,fifo=4,drain=5,io=2.5,iow=1.9,vdpr=6.6,vfill=1,vfillw=3.06,"
+-    "cont=3,cgap=4,cmul=0.5,arb=2.4,hcart=6,hsdr=9.7,hwr=1.5,div=39";
++    "cont=3,cgap=4,cmul=0.5,arb=2.4,hcart=6,hsdr=9.7,hwr=1.5,div=39,win=4.7";
+   for(const char* p = env; *p;) {
+     char key[16] = {};
+     u32 n = 0;
+@@ -187,6 +194,7 @@ auto M32X::loadTiming() -> void {
+     if(k == "cgap") timing.cgap = v16;
+     if(k == "cmul") timing.cmul = v16;
+     if(k == "hcart") timing.holdCart = v16;
++    if(k == "win") timing.winRead = v16;
+     if(k == "hsdr") timing.holdSdram = v16;
+     if(k == "hwr") timing.holdWrite = v16;
+     if(k == "vfill") timing.vdpFill = v;
+diff --git a/ares/md/m32x/m32x.hpp b/ares/md/m32x/m32x.hpp
+index 2ee0928..005bfed 100644
+--- a/ares/md/m32x/m32x.hpp
++++ b/ares/md/m32x/m32x.hpp
+@@ -266,6 +266,7 @@ struct M32X {
+   //comparing a game's frame cost in ares with the console. Counted, not serialized.
+   struct Stats {
+     u64 cartRead = 0;      //16-bit SH2 reads of the cart (0x02 / 0x22 area)
++    u64 winRead = 0;       //of them, reads a cart core's window answered (sh2Window())
+     u64 fbRead = 0;        //16-bit SH2 frame buffer reads
+     u64 fbWrite = 0;       //16-bit SH2 frame buffer writes / overwrites
+     u64 sdramRead = 0;     //16-bit SH2 SDRAM bus reads (uncached reads and cache line fills)
+@@ -296,7 +297,8 @@ struct M32X {
+     u32 cfill = 12 * 16;      //added to a line fill from elsewhere (cart: its 8 reads are charged too)
+     u32 contention = 0;       //1: an SH2 waits half the other's tenure (20 Oct); 2: the whole tenure + hand-over (probe); 3: by the gap since its last access (29 Oct)
+     u32 arb = 0;              //x16: clocks to hand the bus over to the other SH2
+-    u32 holdCart = 0;         //x16: how long a cart read holds the bus for the other SH2 (0: its cost)
++    u32 winRead = 0;          //x16: extra per 16-bit SH2 read of a cart core's window (sh2Window(); m92fx: console, 29 Nov 2026)
++  u32 holdCart = 0;         //x16: how long a cart read holds the bus for the other SH2 (0: its cost)
+     u32 holdSdram = 0;        //x16: the same for an uncached SDRAM read
+     u32 holdWrite = 0;        //x16: the same for a write (SDRAM, frame buffer, registers)
+     u32 vdpFill = 0;          //1: the VDP fill's busy time runs on the master's clock only (upstream: on both SH2s, so twice as fast)
+-- 
+2.43.0
+
+From 5fdafd75d0a2d6046d0da573be4584827c6b77ea Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 29 Nov 2026 19:18:17 -0800
+Subject: [PATCH] m32x: 'win' only in "console" - "everdrive" already matches
+ the M92 window's copy times (30 / 21 ms against the console's 29 / 20.6)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01QNgw6XXBYbC8DwJuCJrZMo
+---
+ README-CD32X.md               | 6 ++++--
+ ares/md/m32x/bus-internal.cpp | 4 +++-
+ 2 files changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/README-CD32X.md b/README-CD32X.md
+index d869897..d8d0801 100644
+--- a/README-CD32X.md
++++ b/README-CD32X.md
+@@ -514,14 +514,16 @@ other SH2 copies. There the console takes **1.3x to 6x** the ares time, and ares
+ | Super Hang-On V31-V32 | SH2 road smoothing pass (master, SDRAM + frame buffer, 48 lines; the slave plays the sound) | FX **13-29 ms**, MAX 58-66 ms | FX ~10 ms | **1.3-2.9** |
+ | Super Hang-On V36 | the picture copy, run-length (master, cart -> frame buffer, SDRAM loop) | not read yet (panel off on V36/V37) | C 5.0 ms (8.3 before), FPS 60 | |
+ | Super Hang-On V23 (lock-up) | panel while frozen | FPS 44, ARC 60, PIC 60 | - | |
+-| R-Type Leo / Gunforce2 MD+FX V13 (fit 10b) | the picture copy from the M92 core's window (master, primed 8-word lines; SCREEN DIAGS "C") | GF2 **29 ms** for 35,000 words, R-Type **24 ms** for 28,000 (~840 ns a word) | 21 ms / 15 ms for 24,000 (600-625 ns) before `win`; **29 ms / 21 ms with `win=4.7`** (v1.16) | 1.0 with `win` |
++| R-Type Leo / Gunforce2 MD+FX V13 (fit 10b) | the picture copy from the M92 core's window (master, primed 8-word lines; SCREEN DIAGS "C") | GF2 **29 ms** for 35,000 words, R-Type **24 ms** for 28,000 (~840 ns a word) | 21 ms / 15 ms for 24,000 (600-625 ns) before `win`; **29 ms / 21 ms with `win=4.7`**; "everdrive" 30 / 21 ms as it is | 1.0 |
+ 
+ **v1.16 (29 Nov 2026): the M92 core's window.** A cart core's window answers slower than the cart's memory (the M92
+ core fills its two 8-word lines from its SRAM between the core's own accesses). Boards say which reads are the window
+ (`sh2Window()`; the EverDrive PRO's `m92` model: bank 26 below + 0x40000, once the core runs) and the console timing
+ charges each of them `win` more clocks (4.7: fitted to the two games above; `ARES_32X_TIMING=...,win=N` to try others,
+ `stats.winRead` counts them). With it the copy times match the console's, and R-Type Leo's pictures a second drop
+-to the console's 30 in Area 1 (a copy over a blank's 16.7 ms: two blanks a picture).
++to the console's 30 in Area 1 (a copy over a blank's 16.7 ms: two blanks a picture). The **"everdrive"** timing (fitted to
++Super Turrican 2 MD+FX's window, from main) gives the same two games 30 / 21 ms with no `win` at all: it is the one to use
++for EverDrive PRO FPGA carts; `win` is only in "console", for the probe's plain cart.
+ 
+ What would bring ares closer (none of it done yet): the two SH2s' contention on the cart bus during long copies
+ (a whole picture read by one SH2 while the other runs from the cart or SDRAM); the frame buffer's write FIFO when the
+diff --git a/ares/md/m32x/bus-internal.cpp b/ares/md/m32x/bus-internal.cpp
+index 735009d..dfb9d12 100644
+--- a/ares/md/m32x/bus-internal.cpp
++++ b/ares/md/m32x/bus-internal.cpp
+@@ -154,6 +154,8 @@ auto M32X::loadTiming() -> void {
+   //owner's console videos (SCREEN DIAGS "C"): Gunforce2 29 ms for 35,000 words, R-Type Leo 24 ms for 28,000 - ~840 ns a
+   //word against ares's 600-625 without it. 4.7 more clocks a read (9 reads an 8-word line with the primer) gives
+   //Gunforce2 29 ms (console 29) and R-Type Leo 21 ms for 24,000 words (console's rate: 20.6). R-Type Leo docs/27.
++  //"everdrive" (below, fitted to Super Turrican 2 MD+FX's window) needs no win: it gives the same two games 30 / 21 ms as it
++  //is (win 0.8 there: 32 / 22, win 3.1: 36 / 25) - the EverDrive's FPGA windows cost alike; use "everdrive" for these carts.
+   if(!strcmp(env, "console")) env = "fetch=1,cpu=1,mulp=2,lalt=1,"
+     "cart=7.6,cart2=8.3,cfill=1.8,sdr=9.7,sdr2=0,sdw=0.5,fill=10.3,"
+     "fbr=6.7,fbw=0.5,fifo=4,drain=5,io=2.5,iow=1.9,vdpr=6.6,vfill=1,vfillw=3.06,"
+@@ -171,7 +173,7 @@ auto M32X::loadTiming() -> void {
+   if(!strcmp(env, "everdrive")) env = "fetch=1,cpu=1,mulp=2,lalt=1,"
+     "cart=9.2,cart2=10,cfill=2.2,sdr=9.7,sdr2=0,sdw=0.5,fill=10.3,"
+     "fbr=6.7,fbw=0.5,fifo=4,drain=5,io=2.5,iow=1.9,vdpr=6.6,vfill=1,vfillw=3.06,"
+-    "cont=2,arb=2.4,hcart=6,hsdr=6,hwr=1.5,div=39,win=3.1";
++    "cont=2,arb=2.4,hcart=6,hsdr=6,hwr=1.5,div=39";
+   for(const char* p = env; *p;) {
+     char key[16] = {};
+     u32 n = 0;
 -- 
 2.43.0
 
