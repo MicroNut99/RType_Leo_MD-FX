@@ -51,3 +51,15 @@ the console is far from the model's 85 degree corner. What has run clean on Gun 
 18Lg), 29.1 / 2.2 (fit 17 seed 3). What failed: 29.9 / 1.9 (fit 19g seed 2, green at once), 29.4 / 2.9 (fit 19g seed 1, RAM
 NG). The rule from here: **SRAM read at most 29.1 ns and WE at most 2.1 ns**; PSRAM not a criterion. Seeds 5-12:
 `fpga\fit20\build_m92_fit20g_more.bat`.
+
+## Fit 20g seeds 5-12 (18:50-19:10): none meets the rule
+
+| Seed | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|
+| SRAM read | 32.7 | 32.2 | 30.4 | 30.4 | 32.7 | **28.5** | 31.5 | 32.0 |
+| WE past the address | 0.4 | 0.9 | **0.2** | 0.4 | 2.3 | 2.6 | 0.7 | 0.4 |
+
+Twelve seeds, none with read <= 29.1 and WE <= 2.1 together. The pins' timing is set by the routing through krikzz's
+top.sv, which no register placement holds; more seeds are a lottery. Nothing shipped. The closest on each figure: seed 10
+(the read; WE 2.6, near fit 19g seed 1's 2.9 that gave RAM NG) and seed 7 (WE 0.2; read 30.4, past fit 19g seed 2's 29.9
+that lost its background).
