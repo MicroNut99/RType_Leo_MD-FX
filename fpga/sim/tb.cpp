@@ -229,7 +229,9 @@ int main(int argc, char** argv) {
             if (!r.cpu_n_bcyst && !t_pbc_low) t_pbc_low = true;
             if (t_pbc_low && r.cpu_n_bcyst) { t_wait = true; t_pbc_low = false; }
             if (t_wait && r.ce_1_cpu) {
-                fprintf(trf, "%d %ld %05x %d %04x\n", frame, g_sysclk, r.cpu_mem_addr, r.cpu_m_io * 2 + r.cpu_r_w, r.cpu_r_w ? r.cpu_mem_in : r.cpu_mem_out);
+                { static bool offrom = getenv("TB_TRACE_OFFROM") != nullptr;   // (docs/32) as tb_cart's: off the ROM only, no clock
+                  if (!offrom) fprintf(trf, "%d %ld %05x %d %04x\n", frame, g_sysclk, r.cpu_mem_addr, r.cpu_m_io * 2 + r.cpu_r_w, r.cpu_r_w ? r.cpu_mem_in : r.cpu_mem_out);
+                  else if (r.cpu_mem_addr >= 0xc0000 || !r.cpu_m_io) fprintf(trf, "%d %05x %d %04x\n", frame, (unsigned)r.cpu_mem_addr, r.cpu_m_io * 2 + r.cpu_r_w, (unsigned)(r.cpu_r_w ? r.cpu_mem_in : r.cpu_mem_out)); }
                 t_wait = false;
             }
         }

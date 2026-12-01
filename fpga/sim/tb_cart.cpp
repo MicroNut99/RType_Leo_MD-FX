@@ -91,8 +91,21 @@ int main(int argc, char** argv) {
     long b2b = 0; std::map<int, long> b2b_f; long sram_viol = 0; std::map<int, long> sram_viol_f;
     long t_out[3] = {-1, -1, -1}, lat_max[3] = {0, 0, 0}, lat_h[3][64] = {}, n_late[3] = {0, 0, 0}; bool rq_d[3] = {false, false, false};
     std::map<int, long> late_f;
+    FILE* trf = getenv("TB_TRACE") ? fopen(getenv("TB_TRACE"), "w") : nullptr; bool t_pbc_low = false, t_wait = false;
+    int tr_from = getenv("TB_TRACE_FROM") ? atoi(getenv("TB_TRACE_FROM")) : 0;
     while (frame < frames) {
         t->clk_sys = 1; t->eval();
+        // TB_TRACE=<file> (docs/32): as tb.cpp's - each value the CPU takes from its bus (the first ce_1 after n_bcyst
+        // rises), but only off the ROM (addresses 0xC0000 on, and I/O): RAM, buffer, video
+        if (trf && frame >= tr_from) {
+            auto& r = t->rootp->vlSymsp->TOP__m92_cart_top__core;
+            if (!r.cpu_n_bcyst && !t_pbc_low) t_pbc_low = true;
+            if (t_pbc_low && r.cpu_n_bcyst) { t_wait = true; t_pbc_low = false; }
+            if (t_wait && r.ce_1_cpu) {
+                if (r.cpu_mem_addr >= 0xc0000 || !r.cpu_m_io) fprintf(trf, "%d %05x %d %04x\n", frame, r.cpu_mem_addr, r.cpu_m_io * 2 + r.cpu_r_w, r.cpu_r_w ? r.cpu_mem_in : r.cpu_mem_out);
+                t_wait = false;
+            }
+        }
         if (clk == 200) t->reset = 0;
         // SRAM (core 0x02xx, docs/32): the console's chip, not an ideal one. TB_SRAM_IDEAL=1: the old model (a word a clock).
         // A read's word is there only once its address has stood a whole clock before the edge that takes it (the pins'
