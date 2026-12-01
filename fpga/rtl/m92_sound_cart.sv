@@ -14,6 +14,13 @@ reg [7:0] cmd /*verilator public*/;
 reg cmd_wr /*verilator public*/;
 reg [7:0] reply;
 reg reply_rdy, boot_done, toggle, pwr;
+// (docs/36) the answer comes M92_SND_DELAY clocks (20,000: 0.5 ms) after the command, as a sound CPU's would. Given in the
+// same clock (cores to 0x0203), the game at the end of the 4th demo (frame 10,732) sends 0xB7, fills its object table and
+// loops for ever - MiSTer's core in the bench the same; given 0.5 ms later it goes on as MAME does.
+`ifndef M92_SND_DELAY
+`define M92_SND_DELAY 20000
+`endif
+reg [19:0] dly; reg [7:0] pend; reg pend_v;
 always @(posedge clk_sys) begin
     cmd_wr <= 1'b0;
     pwr <= latch_wr;
@@ -23,9 +30,11 @@ always @(posedge clk_sys) begin
         if (latch_rd) reply_rdy <= 1'b0;
         if (latch_wr & ~pwr) begin
             cmd <= latch_din; cmd_wr <= 1'b1;
-            if (latch_din == 8'h20) begin reply <= toggle ? 8'h13 : 8'h00; toggle <= ~toggle; reply_rdy <= 1'b1; end
+            if (latch_din == 8'h20) begin pend <= toggle ? 8'h13 : 8'h00; toggle <= ~toggle; pend_v <= 1'b1; dly <= 20'd`M92_SND_DELAY; end
         end
     end
+    if (reset) pend_v <= 1'b0;
+    else if (pend_v) begin if (dly != 0) dly <= dly - 20'd1; else begin reply <= pend; reply_rdy <= 1'b1; pend_v <= 1'b0; end end
     sample <= 16'd0;
 end
 assign latch_dout = reply;

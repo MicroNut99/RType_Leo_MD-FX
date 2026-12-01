@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
     bool cache_on = getenv("TB_CACHE") != nullptr;
     bool fxt = getenv("TB_FX") != nullptr; uint16_t peek_v = 0, peek_b = 0;
     uint16_t dg[3] = {0, 0, 0}; int dg_n = 0, dg_bad = 0;   // (fit 10, docs/11) the window's registers 10-12, read every 300 frames
-    FILE* dumpf = getenv("TB_DUMP") ? fopen(getenv("TB_DUMP"), "wb") : nullptr; long clk_on = -1, d_at = -1; int d_ff = -1; int dump_from = getenv("TB_DUMP_FROM") ? atoi(getenv("TB_DUMP_FROM")) : 0; long d_n = 0, d_w = 0;
+    FILE* dumpf = getenv("TB_DUMP") ? fopen(getenv("TB_DUMP"), "wb") : nullptr; long clk_on = -1, d_at = -1; int d_ff = -1; int dump_from = getenv("TB_DUMP_FROM") ? atoi(getenv("TB_DUMP_FROM")) : 0, dump_to = getenv("TB_DUMP_TO") ? atoi(getenv("TB_DUMP_TO")) : 1 << 30; long d_n = 0, d_w = 0;
     std::vector<uint32_t> ctag[2][3]; long chit[2][3] = {{0}}, cn_[2] = {0, 0};
     for (int i = 0; i < 2; i++) for (int k = 0; k < 3; k++) ctag[i][k].assign(256u << k, 0xffffffff);
     int pics_core = 0;                              // the core's pictures since its start (the writer's numbering: its
@@ -304,7 +304,7 @@ int main(int argc, char** argv) {
             }
         }
         // TB_DUMP: a picture published (the writer's front changed), a sound command
-        if (dumpf && t->on && frame >= dump_from) {
+        if (dumpf && t->on && frame >= dump_from && frame < dump_to) {
             auto& T = t->rootp->vlSymsp->TOP__m92_cart_top;
             if (clk_on < 0) clk_on = clk;
             // (dumped 16 clocks after the front changed: the SRAM's last write reaches the chip a few clocks after its ack)

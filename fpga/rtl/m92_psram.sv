@@ -117,6 +117,11 @@ always_ff @(posedge clk) begin
         for (c = 0; c < 2; c = c + 1) begin
             if (c_busy[c]) begin
                 c_cnt[c] <= c_cnt[c] + 4'd1;
+`ifndef M92_PS_CE_WITH_ADDR
+                // (docs/36) the chip selected a clock after its address is out: the address stands 25 ns before CE# falls
+                // (it changed on the same edge as CE# before - a routing skew could start the access on a mixed address)
+                if (c_cnt[c] == 4'd0 && !st_s1[c]) begin if (c == 0) ps0_oe <= 1'b1; else ps1_oe <= 1'b1; end
+`endif
                 if (c_cnt[c] == PS_LAT - 4'd2) e_w[c] <= c == 0 ? ps0_dato : ps1_dato;   // (docs/35) a clock early
                 if (st_s1[c] && c_cnt[c] != PS_LAT - 4'd1) begin
                     // the mapper takes the pins at the next edge: this word again once it is done (not counted)
@@ -142,8 +147,12 @@ always_ff @(posedge clk) begin
                     // word (2k + c) of the request: core word a/2 + 2k + c lives in chip c at pack(a) + 2k bytes
                     off = pack(a) + (kk ? 23'd2 : 23'd0);
                     c_busy[c] <= 1'b1; c_ch[c] <= j[1:0]; c_k[c] <= kk; c_cnt[c] <= 4'd0;
+`ifdef M92_PS_CE_WITH_ADDR
                     if (c == 0) begin ps0_addr <= CHIP0_BASE + off; ps0_oe <= 1'b1; end
                     else begin ps1_addr <= CHIP1_BASE + off; ps1_oe <= 1'b1; end
+`else
+                    if (c == 0) ps0_addr <= CHIP0_BASE + off; else ps1_addr <= CHIP1_BASE + off;
+`endif
                 end
             end
         end

@@ -50,7 +50,7 @@ int main(int argc, char** argv) {
     const char* inp = getenv("TB_INPUT");     // "frame:p1:coinstart,..." not yet
     Verilated::commandArgs(argc, argv);
     Vm92* t = new Vm92;
-    t->board_cfg = board; t->z80_reset_n = 1; t->dip_sw = 0; t->pause_rq = 0; t->cpu_turbo = 0; t->sample_attn = 0;
+    t->board_cfg = board; t->z80_reset_n = 1; t->dip_sw = getenv("TB_DIP") ? (uint32_t)strtoul(getenv("TB_DIP"), 0, 16) : 0; t->pause_rq = 0; t->cpu_turbo = 0; t->sample_attn = 0;
     t->coin = 0; t->start_buttons = 0; t->p1_input = 0; t->p2_input = 0; t->p3_input = 0; t->p4_input = 0;
     t->dbg_en_layers = 7; t->dbg_solid_sprites = 0; t->en_sprites = 1; t->en_audio_filters = 0; t->sprite_freeze = 0;
     t->ioctl_download = 0; t->ioctl_upload = 0; t->ioctl_wr = 0; t->hs_write = 0; t->hs_read = 0; t->bram_wr = 0;

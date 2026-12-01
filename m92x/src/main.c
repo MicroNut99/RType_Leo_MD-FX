@@ -152,6 +152,7 @@ static int smooth;                                                  /* (docs/09,
                                                                        2 AUTO - docs/12: 2 blanks only while the copies are too long for 1) */
 static int smooth_auto;                                             /* (AUTO's choice for this second) */
 static uint32_t flip_t, held[3];                                    /* (docs/12) pictures held 1, 2, 3+ blanks this second */
+static uint32_t t_dg, t_rle, dg_sum, rle_sum, dg_show_ms, rle_show_ms, rt_made, rt_made_s;   /* (docs/36) the post's parts, the status runs made again */
 static uint32_t zlate, t_pre, t_post, pre_max, post_max, pre_show, post_show, copy_tot, copy_avg;                                              /* (docs/17) pictures whose palette or line table read back different */
 static void flip(void)                                              /* show the other buffer at the next blank */
 {
@@ -221,6 +222,7 @@ static void message(const char *a, const char *b, const char *c)   /* up to thre
 /* ---- the status line as runs (Mega Man X's rle_text at 320 wide): lines 216-223 pointed at runs of their own from
    word `at` (past the picture's): the text in colour c on colour 0 */
 static uint16_t rt_ws[2][8 * 330]; static int rt_ns[2], rt_rows[2][8]; static char rt_ss[2][44]; static int rt_cs[2] = { -1, -1 };
+static const uint8_t bit8[8] = { 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01 };
 static int rle_text(int k, int y, const char *s, int at, int c)    /* (docs/12: line k of two, at lines y..y+7; its words) */
 {
     uint16_t *rt_w = rt_ws[k]; int *rt_row = rt_rows[k]; char *rt_s = rt_ss[k];
@@ -238,7 +240,7 @@ static int rle_text(int k, int y, const char *s, int at, int c)    /* (docs/12: 
                 int k = 0;
                 if (x >= 4 && x < 4 + len * 8) {
                     int ch = (uint8_t)s[(x - 4) >> 3]; if (ch < 32 || ch > 127) ch = '?';
-                    if (font8x8[ch - 32][r] & (0x80 >> ((x - 4) & 7))) k = c;
+                    if (font8x8[ch - 32][r] & bit8[(x - 4) & 7]) k = c;   /* (docs/36: a table, not a shift - the SH2 has none by a variable) */
                 }
                 if (run_n && (k != run_c || run_n == 256)) { rt_w[n++] = (uint16_t)((run_n - 1) << 8 | run_c); run_n = 0; }
                 if (!run_n) run_c = k;
@@ -246,7 +248,7 @@ static int rle_text(int k, int y, const char *s, int at, int c)    /* (docs/12: 
             }
             rt_w[n++] = (uint16_t)((run_n - 1) << 8 | run_c);
         }
-        rt_n = n; rt_ns[k] = n; rt_cs[k] = c;
+        rt_n = n; rt_ns[k] = n; rt_cs[k] = c; rt_made++;
     }
     for (int r = 0; r < 8; r++) FB[y + r] = (uint16_t)(at + rt_row[r]);
     for (int i = 0; i < rt_n; i++) FB[at + i] = rt_w[i];
@@ -736,7 +738,11 @@ int main(void)
             crumb(0x3001); hs_step();
             crumb(0x3002);
             ff = M_R(R_FRONT_FRAME); fr = M_R(R_FRONT);
-            if (fr != 3 && ff != last) break;
+            /* (docs/36) the game draws some sprites in turn a frame each - the ship and its white copy (MiSTer's frames 1,480-1,487):
+               at 60 a second that is a steady ship. The 32X shows every second or third frame; frames of both parities and the
+               ship blinks (the owner, 1 Dec: "RType never blinks"). So only frames of the same parity as the last one shown are
+               taken - unless none has come for 3 blanks (a picture the core cut, the menu): then any, and that parity from then on */
+            if (fr != 3 && ff != last && (!((uint16_t)(ff - last) & 1) || gTicks - t_wait >= 3)) break;
             if (gTicks - t_wait >= 120 && (!t_page || gTicks - t_page >= 60)) { stall_page(gTicks - t_wait, last); t_page = gTicks; }
         }
         crumb(0x3010); (void)M_R(R_LOCK(fr));
@@ -783,6 +789,7 @@ int main(void)
         copy_now = w_copy - w_lock;
         copy_sum += copy_now; copy_words += (uint32_t)(np + n16) << 3;
         if (fitn >= 10) for (int k = 0; k < 3; k++) { const uint16_t v = M_R(R_DG(k)); dg_acc[k] += (uint16_t)(v - dg_last[k]); dg_last[k] = v; }
+        t_dg = WDT_N - w_copy; dg_sum += t_dg;
         if (copy_now > copy_max_s) copy_max_s = copy_now;
         pre_max += t_pre; post_max += t_post; copy_tot += copy_now;
         words = n;
@@ -795,6 +802,7 @@ int main(void)
             ns_word = copy_words ? (uint32_t)((uint64_t)copy_sum * 356000u / copy_words) : 0;
             copy_sum_s = copy_sum; copy_sum = 0; copy_words = 0;
             for (int k = 0; k < 3; k++) { held_s[k] = held[k]; held[k] = 0; dg_show[k] = dg_acc[k]; dg_acc[k] = 0; }
+            { const uint32_t q = shown_s ? shown_s : 1; dg_show_ms = dg_sum * 356 / 1000 / q; rle_show_ms = rle_sum * 356 / 1000 / q; } dg_sum = rle_sum = 0; rt_made_s = rt_made; rt_made = 0;
             /* SMOOTH AUTO: two blanks a picture while a copy took longer than a blank's 16.7 ms (some held 2, some 1: the
                motion jerks); one again after two seconds with every copy under 14 ms */
             if (copy_max * 356 / 1000 >= 17) { smooth_auto = 1; slow_s = 0; }
@@ -814,14 +822,16 @@ int main(void)
             p = strs(p, " C"); p = decs(p, pre_show * 356 / 1000); p = strs(p, "+"); p = decs(p, copy_avg * 356 / 1000); p = strs(p, "+"); p = decs(p, post_show * 356 / 1000);
             p = strs(p, packed ? " B" : " W"); p = decs(p, words / 1000);
             if (zlate) { p = strs(p, " Z"); p = decs(p, zlate); }
-            if (cut) { p = strs(p, " X"); p = decs(p, cut); }       /* (40 letters a line: the zeros left out) */
-            if (fixed) { p = strs(p, " F"); p = decs(p, fixed); }
+            if (cut && !psm) { p = strs(p, " X"); p = decs(p, cut); }       /* (40 letters a line: the zeros left out) */
+            if (fixed && !psm) { p = strs(p, " F"); p = decs(p, fixed); }   /* (docs/36: X and F off the line for Q and R) */
             { const uint32_t d = M_R(R_LOST) & 0xFF; if (d) { p = strs(p, " D"); p = decs(p, d); } }
             p = strs(p, primed ? " P" : " K");
             if (mdp_on) p = strs(p, " M+");
             if (sfx_count) { p = strs(p, " E"); p = decs(p, sfx_started); }
             if (sav_n || hs_put) { p = strs(p, " V"); p = decs(p, sav_n); if (hs_put) p = strs(p, "H"); }
-            if (psm) { p = strs(p, " T"); p = decs(p, dg_show[1]); if (dg_show[2]) { p = strs(p, " G"); p = decs(p, dg_show[2]); } }
+            /* (docs/36) T was 0 on the console from start to end (V16): the line now shows the post's parts instead - Q the
+               registers' reads, the status runs (ms a picture), R the times a second the runs were made again; G the steals */
+            if (psm) { p = strs(p, " Q"); p = decs(p, dg_show_ms); p = strs(p, "+"); p = decs(p, rle_show_ms); p = strs(p, " R"); p = decs(p, rt_made_s); if (dg_show[2]) { p = strs(p, " G"); p = decs(p, dg_show[2]); } }
             if (status == 2) {                                      /* (docs/12) the second line */
                 char *q = strs(b2, "FIT"); q = decs(q, (uint32_t)fitn);
                 if (psm) {
@@ -860,7 +870,7 @@ int main(void)
                 for (int i = 0; i < 8 * STRIDE8; i++) d[i] = sbox[0][i];
                 if (status == 2) { d = FB + LINE0 + 207 * STRIDE8; for (int i = 0; i < 8 * STRIDE8; i++) d[i] = sbox[1][i]; for (int i = 0; i < STRIDE8; i++) d[8 * STRIDE8 + i] = 0; }
             }
-            else { const int w1 = rle_text(0, 216, b, n16 << 3, 255); if (status == 2) (void)rle_text(1, 207, b2, (n16 << 3) + w1, 255); }
+            else { const uint32_t w0 = WDT_N; const int w1 = rle_text(0, 216, b, n16 << 3, 255); if (status == 2) (void)rle_text(1, 207, b2, (n16 << 3) + w1, 255); t_rle = WDT_N - w0; rle_sum += t_rle; }
         }
         t_post = WDT_N - w_copy; t_pre = w_lock;
         crumb(0x3020); flip(); crumb(0x3021);
