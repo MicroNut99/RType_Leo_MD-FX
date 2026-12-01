@@ -22,3 +22,15 @@ nanoseconds behind clk_sys - a second output of the PLL, which is krikzz's (map_
 two clocks (the CPU takes its data two clocks after its address: docs/24) - neither is in reach without the owner's word.
 
 Not built; the macro stays off (`M92_RD_NEG` undefined = fit 10b's read). The fit 21g bat was never sent.
+
+## The owner's choice (19:40): the A/B test
+
+Two kits, the same V15 program, fit 20g's logic (CORE 0132), two builds that each meet one of the two limits:
+
+| Kit | Seed | SRAM read | WE past the address | rbf |
+|---|---|---|---|---|
+| `GunForce2\sd_v15_fit20g_read` | 10 | 28.5 | 2.6 | 942d69d0 |
+| `GunForce2\sd_v15_fit20g_write` | 7 | 30.4 | 0.2 | 7289e14c |
+
+Which one keeps the game whole through the attract demo (fit 19g seed 1 went green at 81 s: the third stage) and passes the
+self test after says which limit Gun Force II needs.
