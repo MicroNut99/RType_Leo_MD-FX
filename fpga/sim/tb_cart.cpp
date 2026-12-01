@@ -95,6 +95,14 @@ int main(int argc, char** argv) {
     int tr_from = getenv("TB_TRACE_FROM") ? atoi(getenv("TB_TRACE_FROM")) : 0;
     while (frame < frames) {
         t->clk_sys = 1; t->eval();
+        // TB_BUFLOG=<frame> (docs/32): the SRAM controller's buffer port, clock by clock, in that frame (first 3,000 lines)
+        { static int bl = getenv("TB_BUFLOG") ? atoi(getenv("TB_BUFLOG")) : -1; static int bn = 0;
+          if (frame == bl && bn < 3000) {
+            auto& Q = t->rootp->vlSymsp->TOP__m92_cart_top__core__cart_sram;
+            auto& r = t->rootp->vlSymsp->TOP__m92_cart_top__core;
+            if (Q.buf_live || Q.buf_we || Q.bw_pend || Q.b_rd_issued) { bn++;
+              fprintf(stderr, "BUF %ld ph%d a=%04x we=%d din=%04x q=%04x rdy=%d | bq_a=%04x bq_ok=%d bw_pend=%d bw_pa=%04x bw_pd=%04x b_rd_iss=%d b_drop=%d kind=%d left=%d | cpu %05x mout=%04x ce1=%d\n",
+                clk, Q.ph, Q.buf_addr, Q.buf_we, Q.buf_din, Q.buf_q, Q.buf_ready, Q.bq_a, Q.bq_ok, Q.bw_pend, Q.bw_pa, Q.bw_pd, Q.b_rd_issued, Q.b_drop, Q.kind, Q.left, r.cpu_mem_addr, r.cpu_mem_out, r.ce_1_cpu); } } }
         // TB_TRACE=<file> (docs/32): as tb.cpp's - each value the CPU takes from its bus (the first ce_1 after n_bcyst
         // rises), but only off the ROM (addresses 0xC0000 on, and I/O): RAM, buffer, video
         if (trf && frame >= tr_from) {
