@@ -1,7 +1,7 @@
 # R-Type Leo MD-FX - 01: the plan (28 Nov 2026)
 
-The owner, 28 Nov 2026: "GO" on R-Type Leo and Gunforce 2, after the M92 fit tests. Both run on Irem's **M92** board,
-so both use **one cart core**, kept here in `fpga/` (Gunforce 2's repository, MicroNut99/GunForce232x_CD-FX, uses it).
+The owner, 28 Nov 2026: "GO" on R-Type Leo, after the M92 fit tests. It runs on Irem's **M92** board: **one cart
+core**, kept here in `fpga/`.
 
 ## 1. The game and the board
 
@@ -31,7 +31,7 @@ To add (estimates until built): krikzz's `map_ssf` (1,754 logic elements, ~13 M9
 SRAM controller and the 32X link (~1,500-2,500 from Metal Slug's glue): **~13,500-14,500 logic elements (88-94 %),
 ~43 of 56 M9K.** Gate of Thunder and Mega Man X run at 94-99 %.
 
-## 3. The core (`fpga/`, shared with Gunforce 2)
+## 3. The core (`fpga/`)
 
 The Mega Man X / Super Hang-On FX way: the arcade's CPU and video run on the cart's FPGA, the 32X shows the pictures.
 

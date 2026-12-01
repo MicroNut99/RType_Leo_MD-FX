@@ -1,4 +1,4 @@
-! copy.s - R-Type Leo MD-FX / Gun Force II (m92x/, from Mega Man X CD32X's copy.s, MIT): the core's picture from the
+! copy.s - R-Type Leo MD-FX (m92x/, from Mega Man X CD32X's copy.s, MIT): the core's picture from the
 ! cart's window into the 32X frame buffer. In SDRAM (.data): the window's words come through the cache, the code must not.
 !
 ! void m92_copy_blkp(const void *src, volatile void *dst, int n)

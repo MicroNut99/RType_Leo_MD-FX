@@ -1,14 +1,14 @@
 @echo off
-rem R-Type Leo MD-FX docs/29, fit 18L: the per-game cores with the SRAM pins' registers placed where fit 10b has them.
+rem R-Type Leo MD-FX docs/29, fit 18L: R-Type Leo's core with the SRAM pins' registers placed where fit 10b has them.
 rem 1. reads fit 10b's placement of every register on an SRAM pin (sram_locs.tcl on ..\fit10b) and fit 10b's own pin report;
-rem 2. adds those places to fit 18's R-Type and Gun Force II projects (seed 1); 3. builds both, each with its pin report.
+rem 2. adds those places to fit 18's R-Type project (seed 1); 3. builds it, with its pin report.
 rem About 15 minutes. Run it alone.
 set Q=S:\KoboPort\sega-toolchain-12.1\sega\altera_lite\quartus\bin64
 set P10=%~dp0..\fit10b\mega-ed-pub\fpga\fpga_pro\map_m92_fit10b
 cd /d %P10%
 "%Q%\quartus_sta.exe" -t %~dp0sram_locs.tcl mega-pro %~dp0sram_locs.qsf > %~dp0sram_locs.log 2>&1
 "%Q%\quartus_sta.exe" -t %~dp0..\fit18\mega-ed-pub\fpga\fpga_pro\io.tcl %~dp0m92_fit10b.io.txt > %~dp0m92_fit10b_io.log 2>&1
-for %%g in (r g) do (
+for %%g in (r) do (
   cd /d %~dp0..\fit18\mega-ed-pub\fpga\fpga_pro
   if exist map_m92_fit18L%%g rmdir /s /q map_m92_fit18L%%g
   mkdir map_m92_fit18L%%g

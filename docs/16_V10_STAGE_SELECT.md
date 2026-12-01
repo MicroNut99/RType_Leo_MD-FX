@@ -9,8 +9,8 @@ V09: A / START on STAGE stepped the area like RIGHT; the choice took effect only
 (the stage cheat waits for the stage byte at Area 1), so in a running game nothing happened. **V10: LEFT / RIGHT choose
 the area; A / START on STAGE resets the core and, once the game takes a coin, sends a coin and start for player 1 - the
 new game begins in the chosen area.** The frames from the reset to the first coin that counts, measured in MAME
-(`tools/m0/lsel.lua`, coins at 200-900 frames after the reset): R-Type Leo 450 (400 lost), Gun Force II 750 (600
-lost); the program waits 600 / 900 core frames. ares (`M92_REPLAY`, the menu, DOWN x5, RIGHT x3, A): the core reset, the
+(`tools/m0/lsel.lua`, coins at 200-900 frames after the reset): R-Type Leo 450 (400 lost); the program waits 600
+core frames. ares (`M92_REPLAY`, the menu, DOWN x5, RIGHT x3, A): the core reset, the
 coin and start sent at 10.8 s; no trap. The menu's title now carries the version.
 
 ## The videos

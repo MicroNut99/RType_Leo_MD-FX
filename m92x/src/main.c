@@ -1,4 +1,4 @@
-/* main.c - R-Type Leo MD-FX / Gun Force II CD-FX: the 32X program of the M92 cart (docs/07). MIT (the CD32X BootCamp's
+/* main.c - R-Type Leo MD-FX: the 32X program of the M92 cart (docs/07). MIT (the CD32X BootCamp's
  * hello/ is its start, by way of Mega Man X CD32X's mmx32x).
  *
  * The game runs in the cart's FPGA (fpga/: MiSTer's M92 core with the cart's memories around it, docs/04-06): the V33,
@@ -23,14 +23,7 @@
 #include "32x.h"
 #include "font8x8.h"
 
-#ifndef M92_GAME
-#define M92_GAME 1
-#endif
-#if M92_GAME == 2
-#define M92_TITLE "Gunforce2 32X MD+FX"                             /* (the owner's titles, 28 Nov 2026) */
-#else
 #define M92_TITLE "R-Type Leo 32X MD+FX"
-#endif
 #ifndef M92_VER
 #define M92_VER "V01"
 #endif
@@ -168,7 +161,7 @@ static void flip(void)                                              /* show the 
     const uint32_t f0 = flip_t;
     /* (docs/15) the swap asked for during the picture, never in a blank: a swap asked for in a blank takes effect in that
        blank, whose interrupt has already come, so the wait below lasted a whole field and the new picture was shown
-       one field in the old colours - on the console one picture in two in Gun Force II's play (V07's videos). Asked
+       one field in the old colours (V07's videos). Asked
        for during the picture, it happens at the next blank's start with that blank's interrupt: the colours are
        written in the same blank */
     const uint16_t cur = MARS_VDP_FBCTL & MARS_VDP_FS;
@@ -267,17 +260,10 @@ static int rle_text(int k, int y, const char *s, int at, int c)    /* (docs/12: 
    repeated as before (no clean second pass in the file to cut a loop from: mdp_loops.py) */
 struct mus { uint8_t cmd, track, rep, intro, loop; };
 #define INTRO_TICKS 1498                                            /* (25 s at 59.92 blanks a second: 1,102,500 samples) */
-#if M92_GAME == 2
-static const struct mus mus_tab[] = {                               /* Gun Force II (GunForce232x_CD-FX docs/03) */
-    { 0x01, 3, 1, 0, 0 }, { 0x02, 4, 1, 11, 12 }, { 0x03, 5, 1, 0, 0 }, { 0x04, 6, 1, 13, 14 }, { 0x0D, 7, 1, 15, 16 },
-    { 0x0E, 8, 1, 17, 18 }, { 0x10, 9, 0, 0, 0 }, { 0x0F, 10, 0, 0, 0 },
-};
-#else
 static const struct mus mus_tab[] = {                               /* R-Type Leo (docs/03) */
     { 0x08, 2, 0, 0, 0 }, { 0x01, 3, 1, 12, 13 }, { 0x02, 4, 1, 14, 15 }, { 0x03, 5, 1, 0, 0 }, { 0x04, 6, 1, 0, 0 },
     { 0x09, 7, 1, 0, 0 }, { 0x0A, 8, 1, 16, 17 }, { 0x05, 9, 1, 0, 0 }, { 0x0B, 10, 0, 0, 0 }, { 0x0C, 11, 1, 18, 19 },
 };                                                                  /* (0x06, the game over jingle: an effect, docs/08) */
-#endif
 static uint32_t loop_at; static uint8_t loop_tr;                    /* (docs/13) when the loop track takes over, which */
 #define MUS_STOP 0x20
 #define MUS_FADE 0x21                                               /* (docs/09: R-Type Leo's fade-out, ~7 s in MAME) */
@@ -412,49 +398,26 @@ static int peek(uint32_t addr)                                      /* a byte of
 /* the stage select (docs/09; the owner: "add level loading to the options"): as MiSTer's "Starting Stage" cheats
    (type 11: at every frame, the byte written when it reads the first stage's value) - the game starts there; once that
    stage is cleared the byte moves on and the cheat no longer matches. R-Type Leo's byte (0xE21D7, 0 = Area 1) found in
-   MAME (tools/m0/stage.lua: the RAM at each area); Gun Force II's from its .mra (0xE00B3, 1 = Mission 1). Both checked in
-   MAME: the game starts at the chosen one (its music). */
-#if M92_GAME == 2
-#define STAGE_ADDR 0xE00B3u
-#define STAGE_FIRST 1
-#define N_STAGE 5
-static const char *const stage_name[N_STAGE] = { "MISSION 1", "MISSION 2", "MISSION 3", "MISSION 4", "MISSION 5" };
-#else
+   MAME (tools/m0/stage.lua: the RAM at each area), checked in MAME: the game starts at the chosen one (its music). */
 #define STAGE_ADDR 0xE21D7u
 #define STAGE_FIRST 0
 #define N_STAGE 6
 static const char *const stage_name[N_STAGE] = { "AREA 1", "AREA 2", "AREA 3", "AREA 4", "AREA 5", "FINAL AREA" };
-#endif
 static int opt_stage;
 /* (docs/16) A / START on STAGE: the core reset and, once the game takes a coin, a coin and start sent for player 1 - the
    new game starts in the chosen stage at once, not at the next game the player starts. The core's frames from the reset
-   to the first coin that counts, measured in MAME (tools/m0/lsel.lua): R-Type Leo 450 (400 lost), Gun Force II 750 (600
-   lost); 150 more for safety. */
-#if M92_GAME == 2
-#define AUTO_START_FR 900
-#else
+   to the first coin that counts, measured in MAME (tools/m0/lsel.lua): 450 (400 lost); 150 more for safety. */
 #define AUTO_START_FR 600
-#endif
 static int auto_go;
 static uint16_t auto_f0;
 struct pk { uint32_t a; uint8_t v; };
 struct cheat { const char *name; struct pk p1[3], p2[3]; };       /* (MiSTer's .mra cheats: a byte each, every picture) */
-#if M92_GAME == 2
-static const char *const lives_name[4] = { "2", "3", "4", "1" };  /* (Gun Force II (US).mra: DIP bits 0-1) */
-static const struct cheat cheats[] = {
-    { "INFINITE LIVES", { { 0xE9DAC, 0x0A } }, { { 0xE9E2C, 0x0A } } },
-    { "INVULNERABLE",   { { 0xE0238, 0x02 } }, { { 0xE03EB, 0x02 } } },
-    { "INFINITE AMMO",  { { 0xE0230, 0xE7 }, { 0xE0231, 0x03 } }, { { 0xE03E0, 0xE7 }, { 0xE03E1, 0x03 } } },
-    { "INFINITE TIME",  { { 0xE00A4, 0x99 } }, { { 0 } } },
-};
-#else
 static const char *const lives_name[4] = { "3", "2", "4", "5" };  /* (R-Type Leo (World).mra: DIP bits 0-1) */
 static const struct cheat cheats[] = {
     { "INFINITE LIVES", { { 0xE229A, 0x06 } }, { { 0xE229B, 0x06 } } },
     { "INVULNERABLE",   { { 0xE286A, 0x60 }, { 0xE27FD, 0x80 } }, { { 0xE28EA, 0x60 }, { 0xE287D, 0x80 } } },
     { "MAXIMUM POWER",  { { 0xE2855, 0x38 } }, { { 0xE28D5, 0x38 } } },
 };
-#endif
 #define N_CHEAT ((int)(sizeof cheats / sizeof cheats[0]))
 static const char *const diff_name[4] = { "NORMAL", "EASY", "HARD", "VERY EASY" };
 static int status = M92_STATUS, opt_lives, opt_diff, opt_nocont, opt_demo, cheat_on[N_CHEAT], credits_page;
@@ -483,13 +446,8 @@ static uint16_t dip_word(void) { return (uint16_t)(opt_lives | opt_diff << 2 | o
    ~1,400; the table is ready at ~500), so the poke port's CPU RAM is enough. The table is put back only after it has
    been seen not ready since the core's start or reset (the RAM test), never from what the SRAM held before. */
 struct hse { uint32_t a; uint16_t n; uint8_t s, e; };
-#if M92_GAME == 2
-static const struct hse hs_tab[] = { { 0xEA5AE, 0x4B, 0x00, 0xA6 } };
-#define HS_N 75
-#else
 static const struct hse hs_tab[] = { { 0xE221E, 0x38, 0x40, 0x20 }, { 0xE2256, 3, 0x40, 0x01 } };
 #define HS_N 59
-#endif
 #define N_HSE ((int)(sizeof hs_tab / sizeof hs_tab[0]))
 #define SAV_OPT 6
 #define SAV_HS 16
@@ -518,7 +476,7 @@ static void sav_opts_get(uint8_t *o)
 static void sav_load(void)                                          /* (at the start: the options before the game's start) */
 {
     for (int i = 0; i < 256; i++) sav[i] = (uint8_t)md_cmd(0x0A00, (uint16_t)i);
-    sav_ok = sav[0] == 'M' && sav[1] == '9' && sav[2] == 'S' && sav[3] == '0' + M92_GAME && sav[4] == 1
+    sav_ok = sav[0] == 'M' && sav[1] == '9' && sav[2] == 'S' && sav[3] == '1' && sav[4] == 1
           && sav[254] == sav_sum() && sav[255] == (uint8_t)~sav_sum();
     if (!sav_ok) { for (int i = 0; i < 256; i++) sav[i] = 0; return; }
     const uint8_t *o = sav + SAV_OPT;
@@ -528,7 +486,7 @@ static void sav_load(void)                                          /* (at the s
 }
 static void sav_write(void)                                         /* (the options now, the table when it is the game's) */
 {
-    sav[0] = 'M'; sav[1] = '9'; sav[2] = 'S'; sav[3] = (uint8_t)('0' + M92_GAME); sav[4] = 1;
+    sav[0] = 'M'; sav[1] = '9'; sav[2] = 'S'; sav[3] = (uint8_t)'1'; sav[4] = 1;
     sav_opts_get(sav + SAV_OPT);
     if (hs_state == 1) { for (int i = 0; i < HS_N; i++) sav[SAV_HS + i] = hs_last[i]; sav[5] |= 1; }
     sav[254] = sav_sum(); sav[255] = (uint8_t)~sav[254];
@@ -596,11 +554,7 @@ static void menu_draw(int sel)
             text(40, 99, "PRO'S FPGA: MISTER'S IREM M92", C_WHITE);
             text(40, 110, "CORE (GPL-2.0)", C_WHITE);
             text(40, 134, "REFERENCE: MAME", C_WHITE);
-#if M92_GAME == 2
-            text(40, 158, "GUN FORCE II (C) IREM 1994", C_GREY);
-#else
             text(40, 158, "R-TYPE LEO (C) IREM 1992", C_GREY);
-#endif
             text(40, 190, "ANY BUTTON: BACK", C_WHITE);
         } else {
             text(40, 12, M92_TITLE " " M92_VER " - PAUSED", C_YEL);   /* (docs/16: the version in every video of the menu) */

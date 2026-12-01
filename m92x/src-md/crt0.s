@@ -1,5 +1,5 @@
 | SEGA 32X support code for the 68000
-| by Chilly Willy (MIT). R-Type Leo MD-FX / Gun Force II (m92x/src-md, from Mega Man X CD32X's copy): the cart build -
+| by Chilly Willy (MIT). R-Type Leo MD-FX (m92x/src-md, from Mega Man X CD32X's copy): the cart build -
 | the M92 core's board byte, DIP switches and key, MD+ for the music; no Sega CD, no mouse, no save RAM (the cart's
 | SRAM is the core's).
 
@@ -121,7 +121,7 @@ init_hardware:
         bne.b   1b                      /* wait for slave ok */
 
 | (docs/14) no interrupts, ever: with RV = 0 the 32X sends every 68000 interrupt through the cart's jump table
-| (0x880200) and handler (0x8808C0) - bank 0, PSRAM the core owns once it runs. On the console (V07, both games) the
+| (0x880200) and handler (0x8808C0) - bank 0, PSRAM the core owns once it runs. On the console (V07) the
 | 68000 crashed during the menu and reset the 32X over and over: the loop below reads the pads by the VDP's blank flag
         move.w  #0x2700,sr
         rts
@@ -180,7 +180,7 @@ read_long:
         .global do_main
 do_main:
 | The M92 core (fpga/, docs/06): window 6 = bank 26, the core's window (the SH2's 0x22300000); its load port's words
-| 0 (the board: M92_BOARD, MiSTer's .mra byte - R-Type Leo 0x00, Gun Force II 0x06) and 1 (the DIP switches, 0 = the
+| 0 (the board: M92_BOARD, MiSTer's .mra byte - R-Type Leo 0x00) and 1 (the DIP switches, 0 = the
 | game's defaults), then its key 'M92K' (word 0xFF), while RV = 1 shows the cart at 0x000000-0x3FFFFF. The master SH2
 | reads the core's ID and starts it (main.c). From the start both PSRAM chips are the core's: this loop runs in the
 | 68000's RAM (.data) and reads the cart only for the interrupts' jump table (the mapper is given the chip: m92_psram.sv).
@@ -201,8 +201,8 @@ do_main:
         move.w  #M92_BOARD,0x341002
         move.w  #0,0x341004         /* word 1, the DIP switches (bits 23-16, 15-0) */
         move.w  #0,0x341006
-        move.w  #0,0x341008         /* word 2 (fit 9, docs/09): the picture's first line of 240 - R-Type Leo's score is */
-        move.w  #M92_TOP,0x34100A   /* on its last lines (16), Gun Force II's on its first (8) */
+        move.w  #0,0x341008         /* word 2 (fit 9, docs/09): the picture's first line of 240 - the score is on its */
+        move.w  #M92_TOP,0x34100A   /* last lines (16) */
         move.w  #0x4D39,0x3413FC    /* word 0xFF, the key 'M92K' */
         move.w  #0x324B,0x3413FE
 | (Mega Man X CD32X docs/15) MD+ in the same RV = 1 window: 0xCD54 opens its registers, "RATE" if it is there

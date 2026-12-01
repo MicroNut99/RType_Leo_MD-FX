@@ -22,7 +22,7 @@ text rows). The second line:
 | `R` | sound effects read from the cart since the start (the slave on the cart bus with the copy) | `sfx.c` |
 
 ares (the model answers 0 for registers 10-12: the replay has no GA22): R-Type Leo `FIT10 G0 H0 Q0 U610 Y73 J38/11/0
-R1`; Gun Force II (8-bit pictures, copies of 19-20 ms) `FIT10 G0 H0 Q0 U555 Y60 J0/30/0 R9`.
+R1`.
 
 ## 2. Fit 10's registers 10-12
 
@@ -37,8 +37,8 @@ counts at the read at frame 450; 997 pictures read back, 0 wrong; 0 lines short.
 15) became 3,840 flip-flops and their multiplexers (GA22: 4,127 registers, was 361); its data RAM had become block RAM.
 **Fit 10b**: tag and data in one RAM, 256 x 79, `ramstyle = "M9K"`, its write and its read in blocks of their own
 (the bench: the same counts and registers as fit 10's, 997 pictures 0 wrong). **Built 23:07: 15,026 logic elements
-(98 %), 424,192 memory bits, timing met (setup +3.981 ns at 40 MHz, hold +0.346 ns), rbf md5 `36ab15c1...`** - in both
-`sd_v06` kits as `mega-pro.rbf`. (`fit10n`, without the cache, made for a failure: not needed.)
+(98 %), 424,192 memory bits, timing met (setup +3.981 ns at 40 MHz, hold +0.346 ns), rbf md5 `36ab15c1...`** - in the
+`sd_v06` kit as `mega-pro.rbf`. (`fit10n`, without the cache, made for a failure: not needed.)
 
 ## 3. Performance: what was done, and what was weighed
 
@@ -56,7 +56,7 @@ Weighed, not done:
 - **DMA for the copy** (the master's DMAC channel 0, cart to frame buffer): the copy is the cart bus's speed; a DMA reads
   the same bus, no faster, and the master has nothing else to do meanwhile.
 - **The slave copying half**: both SH2s share the one cart bus.
-- **Only the lines that changed**: both games scroll every frame - nearly every line changes.
+- **Only the lines that changed**: the game scrolls every frame - nearly every line changes.
 - **Fewer words a picture**: the writer already chooses runs or 8-bit by size (docs/07); the 32X has no smaller mode.
 - **PSRAM page reads** (a sprite column's second word in a page, faster than 175 ns): the chips' page timing is not
   known; a console probe first (Gate of Thunder measured 160 ns for a plain read).
@@ -67,5 +67,5 @@ Weighed, not done:
 
 ## The kits (`sd_v06`)
 
-`R-Type_Leo_32X_MD+FX_V06.32X` (md5 `711b6509...`), `Gunforce2_32X_MD+FX_V06.32X` (`68d249e0...`), `README_V06.txt` (every
+`R-Type_Leo_32X_MD+FX_V06.32X` (md5 `711b6509...`), `README_V06.txt` (every
 letter of both lines), the `.cue` and tracks, fit 10b's `mega-pro.rbf` (`36ab15c1...`; on fit 9 the FULL line shows `FIT9` without G H Q). A new name: a new save (V05's options start again at their defaults).

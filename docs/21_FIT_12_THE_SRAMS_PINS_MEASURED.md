@@ -1,8 +1,8 @@
 # 21 - fit 12: the SRAM's pins, measured (29 Nov 2026)
 
 Fit 11 + V14 on the console (the owner, 14:45, two videos): "you didn't fix the glitching, you f... up the audio and
-broke both games". R-Type Leo's first start: `WORK RAM WORD CHECK NG`, then a reset; its second start passed the test
-and showed CREDIT 99. Gun Force II played, its sound wrong. Fit 11 had not touched the SRAM's logic.
+broke the game". R-Type Leo's first start: `WORK RAM WORD CHECK NG`, then a reset; its second start passed the test
+and showed CREDIT 99. Fit 11 had not touched the SRAM's logic.
 
 ## The pins as built (`report_datasheet`, `fpga/fit5/io.tcl`; the slow model, against the 40 MHz clock)
 
@@ -51,5 +51,5 @@ another clock, not in use while the core runs) - the 116 worst paths are all tho
 (The datasheet's rows for the gate's clock include its 6.25 ns: the enable's paths from `clk[1]` are 5.3 ns after the same
 pins' paths from `clk[0]`, for every pin.)
 
-**The kits to try: `sd_v13_fit12` in both game folders - V13's program unchanged (its sound was right), fit 12's core: one
+**The kit to try: `sd_v13_fit12` - V13's program unchanged (its sound was right), fit 12's core: one
 thing changed.** For a later fit: the gate 2-3 ns earlier (the hold), the FCI_SCK paths cut from the pin constraints.

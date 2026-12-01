@@ -53,11 +53,7 @@ int main(int argc, char** argv) {
     auto fill = [&](uint32_t from, uint32_t to) {
         for (uint32_t a = from; a < to; a += 2) { int c = (a >> 1) & 1; chip[c][(CHIP_BASE[c] + pack(a & ~3u)) >> 1] = sdr[a] | (sdr[a + 1] << 8); }
     };
-    if (getenv("TB_GFMEM")) {      // (docs/32) m92_psram_gf.sv's layout: chip 0 CPU ROM + sprites from 0x080000, chip 1 the tiles
-        for (uint32_t a = 0; a < 0x100000; a += 2) chip[0][(0x080000 + a) >> 1] = sdr[a] | (sdr[a + 1] << 8);
-        for (uint32_t a = 0x400000; a < 0x800000; a += 2) chip[0][(0x180000 + a - 0x400000) >> 1] = sdr[a] | (sdr[a + 1] << 8);
-        for (uint32_t a = 0xc00000; a < 0xe00000; a += 2) chip[1][(a - 0xc00000) >> 1] = sdr[a] | (sdr[a + 1] << 8);
-    } else { fill(0x000000, 0x100000); fill(0x400000, 0x800000); fill(0xc00000, 0xe00000); }
+    fill(0x000000, 0x100000); fill(0x400000, 0x800000); fill(0xc00000, 0xe00000);
 
     Verilated::commandArgs(argc, argv);
     Vm92_cart_top* t = new Vm92_cart_top;

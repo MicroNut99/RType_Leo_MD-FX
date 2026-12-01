@@ -32,8 +32,7 @@ b7ec1f6d..., the boot screen says **CORE 0121**).
   13, 17 - failed R-Type Leo's work RAM test on the console (WORK RAM BYTE / WORD CHECK NG). Fit 10b's and fit 19r's never.
 - **A build is chosen by its pin report** (`io.tcl` -> `io.txt`): the SRAM's read (address out + 10 ns + data setup) and
   write enable against the address, **and the PSRAM's** (PSR0 / PSR1 address, OE, data setup). Fit 19r seed 1: SRAM 28.9 /
-  2.0 ns, PSRAM1 address 15.4, OE 14.8. (Gun Force II's fit 19 seed 2 read the SRAM right and lost its background - its
-  PSRAM 1 pins were the slowest: docs/30 section 6.)
+  2.0 ns, PSRAM1 address 15.4, OE 14.8.
 - A new check of the core compares the cart bench (`tb_cart TB_CONSOLE=1`) with MiSTer's core (`tb`) frame by frame, in the
   scene the owner films - never only cart against cart.
 
@@ -46,7 +45,7 @@ b7ec1f6d..., the boot screen says **CORE 0121**).
 
 ## Where things are
 
-- Sources: `fpga/rtl` (fit 10b + the tile-row rule + the per-game macros), `fpga/mapper` (fit 10b's), `m92x/` (V15).
+- Sources: `fpga/rtl` (fit 10b + the tile-row rule + the board / version macros), `fpga/mapper` (fit 10b's), `m92x/` (V15).
 - The fit on the owner's PC: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX\fpga\fit19\` (`build_m92_fit19r.bat`,
   each seed's `.rbf`, `io.txt`).
 - ares: MicroNut99/ares_android main (`M92_FIT`, `ARES_32X_TIMING=everdrive`) - a replay of the core's pictures; it tests

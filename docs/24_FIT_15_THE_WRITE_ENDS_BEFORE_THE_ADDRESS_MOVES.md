@@ -3,10 +3,6 @@
 ## The videos of 17:27 / 17:29 (the console; fit 13's kit `sd_v13_fit13`, the only kit with a newer core - fit 14 had none)
 
 - R-Type Leo (606 frames): `WORK RAM BYTE CHECK NG / WORK RAM WORD CHECK NG` from 10 s to the end: fit 13 fails as fit 12 did.
-- Gun Force II (1,663 frames): boots, the title, the attract play. The title's still frames (29.5-34 s, 119 frames without the
-  INSERT COIN blink, each against the median, in game pixels): **68 frames with runs of 3-10 wrong pixels, 111 runs, lines
-  9-54, x 64-135** - the same as fit 10b's `frame_00887.zip` (22 of 40 frames, lines 10-56, x 64-136). Fit 13 does not
-  have docs/23's fix: expected.
 
 ## Fit 14's pins (built 17:12; `m92_fit14.io.txt`, the slow model)
 

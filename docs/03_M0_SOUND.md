@@ -2,7 +2,7 @@
 
 The cart has no sound board: the main CPU's commands to it (I/O port 0x00, a byte) go to MD+ (music) and the 32X
 (effects). This round finds out what each command is, from MAME, and which track of the owner's soundtrack each
-music command plays. Gun Force II was measured in the same runs: its numbers are in GunForce232x_CD-FX's docs/03.
+music command plays.
 
 ## How (`tools/m0/`, MAME 0.264 from Ubuntu's `mame` package, in Claude's container)
 
@@ -48,7 +48,7 @@ The game plays the whole soundtrack in order in one run: 0x08, then 0x01 / 0x05,
 
 The main CPU reads an answer (I/O port 0x08, interrupt IR3) from the sound CPU: **0x00 once when the sound CPU
 starts, then 0x00 and 0x13 in turn, one to each 0x20** (play.lua: 8 of 8). The core on the cart has no sound CPU, so
-it gives these answers itself (`fpga/sim/stubs.sv`'s `sound`). Gun Force II gets no answer in 25 minutes.
+it gives these answers itself (`fpga/sim/stubs.sv`'s `sound`).
 
 ## The loops (MAME's waveform against itself)
 

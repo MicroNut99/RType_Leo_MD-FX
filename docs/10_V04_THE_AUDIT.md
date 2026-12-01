@@ -1,14 +1,14 @@
 # 10 - V04: the audit (28 Nov 2026)
 
 The owner, 28 Nov 20:31: fit 9 built - **14,890 logic elements (97 %), 51 of 56 M9K, timing met (no negative slack;
-hold +0.125 ns at worst)**, `mega-pro.rbf` md5 `a7b1a316...` - and "audit both projects for errors and any improvements".
-Both games are one program (`m92x/`), one core (`fpga/`), one set of tools: read through, each finding fixed or listed.
+hold +0.125 ns at worst)**, `mega-pro.rbf` md5 `a7b1a316...` - and "audit for errors and any improvements".
+The program (`m92x/`), the core (`fpga/`), the tools: read through, each finding fixed or listed.
 
 ## Errors found and fixed (V04)
 
 | # | Where | The error | Fix |
 |---|---|---|---|
-| 1 | `sfx.c` | A voice's place and length were 16.16 fixed point: **an effect longer than 65,535 samples (5.9 s) wrapped** - Gun Force II's whole-length 0x31 / 0x42 / 0x4E / 0x70 / 0x71 (11-20 s, V03) would have ended or jumped early | 20.12 (95 s) |
+| 1 | `sfx.c` | A voice's place and length were 16.16 fixed point: **an effect longer than 65,535 samples (5.9 s) wrapped** - it would have ended or jumped early | 20.12 (95 s) |
 | 2 | `main.c` menu | RESTART resumed MD+'s old song (the pause's second half) under the game starting again | RESTART stops the song, clears the queue and the fade |
 | 3 | `main.c` | The cheats and the stage select were poked once a picture (30-60 a second, never while a picture was cut): the stage byte can be read by the game inside that gap - MiSTer pokes at every frame, and MAME was checked that way | poked at every blank, from the blank's handler |
 | 4 | `main.c` pad | Mode was a coin AND "held a second: STATUS", "Mode + X: the copy" - every use of the two also put a coin in, and X is a fire button since V03 | Mode is a coin only; STATUS and COPY (SAFE / FAST) are the menu's |
@@ -45,6 +45,6 @@ Both games are one program (`m92x/`), one core (`fpga/`), one set of tools: read
 
 ## The kits (`sd_v04`)
 
-`R-Type_Leo_32X_MD+FX_V04.32X` (md5 `98c4449b...`), `Gunforce2_32X_MD+FX_V04.32X` (`d31026e6...`), fit 9's `mega-pro.rbf`,
+`R-Type_Leo_32X_MD+FX_V04.32X` (md5 `98c4449b...`), fit 9's `mega-pro.rbf`,
 the `.cue` and tracks, `README_V04.txt`. ares: the menu (17 rows fit), RESTART (MD+ `1300`, the core reset), the looped
 hum on and off as V03. **Nothing has run on the console yet.**

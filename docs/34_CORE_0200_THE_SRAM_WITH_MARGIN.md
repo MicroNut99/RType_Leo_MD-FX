@@ -3,13 +3,12 @@
 The owner, 30 Nov 2026: "YOU NEED TO TAKE OVER THIS PROJECT. REJECT THE PREVIOUS AI'S LOGIC AND USE YOUR OWN FROM THE
 GROUND UP. IT PROBABLY NEEDS A NEW CORE WITH A BRAND NEW PERSPECTIVE."
 
-(Written on branch `core-0200`. docs/32-33 are another session's, on `main`, at the same time: Gun Force II's memory
-layout and fit 20g. This core does not use fit 20g's placements; its kit is `fpga/core0200`, not `fpga/fit20`.)
+(Written on branch `core-0200`; its kit is `fpga/core0200`.)
 
 ## 1. What was wrong, read from the hardware
 
 The cart core keeps the M92's three big RAMs (the V33's work RAM, GA23's video RAM, GA21's sprite / palette buffer) in
-the EverDrive PRO's asynchronous SRAM (10 ns, 512 KB). Every core from fit 4 to fit 20 (`m92_sram.sv`) gave it **one
+the EverDrive PRO's asynchronous SRAM (10 ns, 512 KB). Every core from fit 4 to fit 19 (`m92_sram.sv`) gave it **one
 access a 40 MHz clock**:
 
 - **A read** was taken 25 ns after its address left a flip-flop. The fits' own pin reports (`io.txt`, docs/21-30) put
@@ -18,8 +17,7 @@ access a 40 MHz clock**:
 - **A write** held WE (and, through krikzz's `top.sv`, CE and the byte enables: the same signals) low for a whole clock,
   with the address changing on the same edges. The chip writes for as long as WE is low: as the address moves, the
   word lands at the addresses the pins pass through. Fits 12 and 13 narrowed the pulse inside the clock; fit 17 put a
-  clock between two writes; fits 18L / 20g pin the registers where a working build had them. docs/33 measured Gun
-  Force II's fit 19g seed 1: WE low 2.9 ns past the address's change - RAM NG in the demo's third stage.
+  clock between two writes; fit 18L pins the registers where a working build had them.
 
 Nothing here can be constrained into safety: `top.sv` drives the pins through combinational logic, so each build's
 routing decided whether the RAM held. That is why the same logic worked with one seed and failed with another, and why
@@ -66,7 +64,7 @@ routing is unlucky - and fit 19 works on the console only because its routing ha
 Size (yosys, generic 4-input LUTs, the statistics counters left out): 619 LUTs + ~395 flip-flops; `m92_sram.sv` 823 LUTs
 + 354 (646 logic elements in fit 19r). The fit is the owner's Quartus.
 
-Version **0x0201** (R-Type Leo, board 0x00) / **0x0202** (Gun Force II, board 0x06): the boot screen's CORE line.
+Version **0x0201** (board 0x00): the boot screen's CORE line.
 
 ## 4. Measured (the bench, MiSTer's core `68a4683` as the reference, every frame's picture hashed)
 
@@ -86,18 +84,14 @@ R-Type Leo, 1,800 frames from power-on (`TB_PLAY=1`: the demo, a coin at 600, st
 - The CPU held 0.86 % of clocks (MiSTer's catch-up gives them back); the write FIFO never full when a write came.
 - The window: 1,797 pictures checked through it, 0 wrong.
 
-Gun Force II, 1,200 frames (`gunforc2`, board 0x06): fit 19g's logic 229 frames unlike MiSTer's, core 0x0200 250, in
-the same spans (466-512 the boot's garbage fill, then the pit's title animation a frame apart); 0 write violations; the
-CPU held 3.30 % (made up), the FIFO full for 48 half-clocks in all; 1,095 pictures through the window, 0 wrong.
-
 **What the bench cannot say**: the console. It says the controller's timing has margin on every pin by construction,
 and that the game sees the same RAM as MiSTer's core. The console decides.
 
 ## 5. The fit and the kit
 
-`fpga/core0200/build_m92_core0200r.bat` (R-Type Leo) and `build_m92_core0200g.bat` (Gun Force II), on the owner's PC in
+`fpga/core0200/build_m92_core0200r.bat`, on the owner's PC in
 `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX\fpga\core0200\` with its own `mega-ed-pub` (fit 19's sources and
-krikzz's base, `m92_sram2.sv` in place of `m92_sram.sv`). Three seeds each; no register placements, no pin constraints.
+krikzz's base, `m92_sram2.sv` in place of `m92_sram.sv`). Three seeds; no register placements, no pin constraints.
 A seed is taken if timing is met; the pin report (`io.txt`) shows the read's 50 ns and the write's half clocks.
 
 ### Core 0x0201 (R-Type Leo) built, 30 Nov 19:17

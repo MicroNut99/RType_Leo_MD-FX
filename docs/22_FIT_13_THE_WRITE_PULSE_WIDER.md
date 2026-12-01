@@ -35,4 +35,4 @@ The summary's -4.3 ns on the 40 MHz clock is the address pins against the 8.5 ns
 includes the PLL's clock path, so it asked for more than meant; the pins as built are the table's). The enables' own
 flip-flops reach the WE pin up to 12.03 ns after the edge, the gate opens it from 11.74: 0.3 ns together in the slow
 model (2.4 ns apart in the fast one); the byte enables are closed by then (10.05 against 10.0-10.2), so no three-way
-overlap. Kits: `sd_v13_fit13` in both game folders (V13's program, fit 13's core).
+overlap. Kit: `sd_v13_fit13` (V13's program, fit 13's core).

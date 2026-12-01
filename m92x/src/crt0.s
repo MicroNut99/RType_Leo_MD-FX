@@ -1,7 +1,7 @@
 !-----------------------------------------------------------------------
 ! SEGA 32X support code for SH2
 ! by Chilly Willy (MIT).  CD32X BootCamp: only the header names changed (from OpenLara's copy).
-! R-Type Leo MD-FX / Gun Force II (m92x/, from Mega Man X CD32X's copy): the cart build only, the names by M92_GAME.
+! R-Type Leo MD-FX (m92x/, from Mega Man X CD32X's copy): the cart build only.
 ! Rom header and SH2 init/exception code - must be first in object list
 !-----------------------------------------------------------------------
 
@@ -30,13 +30,8 @@
 
         .ascii  "SEGA SSF        "      /* the EverDrive PRO's extended mapper (Mega Man X CD32X docs/07) */
         .ascii  "(C)HOMEBREW 2026"      /* Copyright and date */
-.if M92_GAME == 2
-        .ascii  "Gunforce2 32X MD+FX                             "      /* JP Name (the owner's title, 28 Nov 2026) */
-        .ascii  "Gunforce2 32X MD+FX                             "      /* EN Name */
-.else
         .ascii  "R-Type Leo 32X MD+FX                            "      /* JP Name (the owner's title, 28 Nov 2026) */
         .ascii  "R-Type Leo 32X MD+FX                            "      /* EN Name */
-.endif
         .ascii  "GM 14021968-01"        /* Serial No. */
         .word   0x0000
         .ascii  "J6              "

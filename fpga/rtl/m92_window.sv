@@ -12,8 +12,8 @@
 //   + 0x40100 + b x 2  a read: picture b locked (0-2; 3 none) - the writer never writes it nor the newest
 //   + 0x41000-0x413FF  the load port: word n at + 0x41000 + n x 4 (its high half; low half at + 2); word 2 (fit 9) the
 //                      picture's first line of 240 (0-16; 8 until written); word 0xFF the key
-//                      'M92K' arms the core; word 0 the board (MiSTer's .mra board byte: R-Type Leo 0x00, Gun Force II
-//                      0x06), word 1 the DIP switches (MiSTer's dip_sw: 0 = the games' defaults)
+//                      'M92K' arms the core; word 0 the board (MiSTer's .mra board byte: R-Type Leo
+//                      0x00), word 1 the DIP switches (MiSTer's dip_sw: 0 = the games' defaults)
 //   + 0x4E000-0x4E3FF  the sound log: 512 words {frame bits 7-0, command}, the newest at the write pointer - 1
 //   + 0x60000 + (b << 1)  a read: the inputs b (12 bits: 9-0 player 1 as MiSTer's p1_input - right left down up, button 1
 //                      to 6 -, 10 start 1, 11 coin 1)
@@ -205,7 +205,7 @@ always_ff @(posedge clk) begin
         4'd4: map_do <= 16'h4D39;
         4'd5: map_do <= {8'd0, lost};
 `ifdef M92_VERSION
-        4'd6: map_do <= `M92_VERSION;   // (fit 18, docs/29: 0x0111 R-Type Leo's core, 0x0112 Gun Force II's)
+        4'd6: map_do <= `M92_VERSION;   // (fit 18, docs/29: 0x0111 R-Type Leo's core)
 `else
         4'd6: map_do <= 16'h0103;   // (fit 10, docs/11: GA22's column cache; 0x0102 fit 9, 0x0101 fit 8)
 `endif

@@ -1,18 +1,12 @@
-# m92x - the 32X program of the M92 cart (R-Type Leo MD-FX, Gun Force II CD-FX): Mega Man X CD32X's mmx32x Makefile
+# m92x - the 32X program of the M92 cart (R-Type Leo MD-FX): Mega Man X CD32X's mmx32x Makefile
 # (the BootCamp's hello/, MIT) with every SH2 file's code in SDRAM (mars_ram.ld).
-#   make ROOTDIR=/opt/toolchains/sega M92_GAME=1|2 [M92_VER=V01] [M92_STATUS=1]   -> m92x.32x (the program: bank 0)
+#   make ROOTDIR=/opt/toolchains/sega [M92_VER=V01] [M92_STATUS=1]   -> m92x.32x (the program: bank 0)
 # tools/m92_cart.sh puts the core's ROMs beside it.
 ROOTDIR ?= /opt/toolchains/sega
-M92_GAME ?= 1
 M92_VER ?= V01
 M92_STATUS ?= 1
-ifeq ($(M92_GAME),2)
-M92_BOARD = 0x06
-M92_TOP = 8
-else
 M92_BOARD = 0x00
 M92_TOP = 16
-endif
 
 TARGET  = m92x
 BUILD   = build
@@ -28,9 +22,9 @@ INCPATH  = -Isrc -I$(ROOTDIR)/sh-elf/include -I$(ROOTDIR)/sh-elf/sh-elf/include
 # (the code is in .data: no padding between its instructions - a 0x0000 there is an illegal instruction)
 CCFLAGS  = -D__32X__ -m2 -mb -O2 -Wall -c -fomit-frame-pointer -std=gnu99 \
            -falign-loops=1 -falign-jumps=1 -falign-labels=1 -falign-functions=4 \
-           -DM92_GAME=$(M92_GAME) -DM92_VER=\"$(M92_VER)\" -DM92_STATUS=$(M92_STATUS)
+           -DM92_VER=\"$(M92_VER)\" -DM92_STATUS=$(M92_STATUS)
 LDFLAGS  = -T mars_ram.ld -Wl,-Map=$(BUILD)/output.map -nostdlib
-ASFLAGS  = --big --defsym M92_GAME=$(M92_GAME)
+ASFLAGS  = --big
 LIBS     = $(LIBPATH) -lc -lgcc -lgcc-Os-4-200 -lnosys
 
 OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/copy.o $(BUILD)/sfx.o
