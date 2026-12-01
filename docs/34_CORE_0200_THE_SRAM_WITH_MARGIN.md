@@ -111,3 +111,12 @@ slowest; a read: the address's slowest + the chip's 10 ns + the data's setup. Fi
 18.1 ns, PSR1 13.9, setups 8.0 / 7.0) is the closest to fit 19r seed 1's (17.9 / 15.4, 7.7 / 7.7), the R-Type core that
 ran clean on the console. Kit **`RType_Leo_MD-FX\sd_v15_core0201`**: `sd_v15_fit19r` with seed 3's `mega-pro.rbf`
 (md5 `a7dd9f7d...`, CORE 0201), the program V15 unchanged.
+
+## 6. Core 0x0201 on the console (the owner's video, 30 Nov 19:55, 128 s)
+
+`sd_v15_core0201` (V15 + seed 3): the core starts, the boot screens, **RAM TEST OK / ROM TEST OK**, the title, the first
+demo (Area 1, GAME OVER), BEST PILOTS, the title again, the second demo (Area 2), BEST PILOTS. The status line in play
+`P29-30 S59-61 C0+25+0 W28`, as fit 19r. Every frame of both demos searched for the dashes (a band one picture line tall,
+unlike the frames before and after once the scroll is followed, the neighbours alike; `dash.py` in the work folder): none
+in the play. What it finds is the game's own - GAME OVER's and BEST PILOTS' typing cursor and the bullets behind the
+table. The still title (11-15 s): nothing.
