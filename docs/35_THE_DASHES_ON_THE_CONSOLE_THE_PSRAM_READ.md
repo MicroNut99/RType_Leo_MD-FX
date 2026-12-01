@@ -43,3 +43,15 @@ What T says on the console decides the next step. T well above 0: the PSRAM's wo
 marginal, and the cure is a PSRAM read with more time that still fits the 48 clocks. T 0 with the dashes still there:
 the PSRAM is settled in time and is not the cause, and the next suspect is measured the same way. G above 0: something
 reads the cart while the core runs, and a stolen chip makes tile rows late.
+
+### Built (30 Nov 22:12-22:18): three seeds, 15,083-15,085 logic elements (98 %), timing met (+3.7 to +4.3 ns)
+
+| seed | SRAM address out max / min | WE (fall) max / min | PSRAM 0 address out / data setup | PSRAM 1 address out / data setup |
+|---|---|---|---|---|
+| **1** | 13.5 / 5.4 | 9.6 / 8.0 | 16.6 / 12.1 | 14.8 / 13.2 |
+| 2 | 12.0 / 5.6 | 9.0 / 7.6 | 18.2 / 13.2 | 15.0 / 15.5 |
+| 3 | 12.1 / 5.4 | 9.3 / 7.2 | 16.7 / 15.3 | 15.8 / 15.6 |
+
+The second sample of each PSRAM word costs its data pins 4-8 ns of setup (core 0x0201 seed 3: 8.0 / 7.0): the time
+left for the chip is ~4 ns shorter than on core 0x0201. Seed 1 has the most (175 - 16.6 - 13.2 = 145 ns at worst). Kit
+**`sd_v16_core0203`**: V16 + seed 1 (rbf `5bd85d2e...`, CORE 0203).
