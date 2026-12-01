@@ -27,3 +27,27 @@ only if its SRAM and both PSRAM chips' pins are within fit 18Lg's.
 Every register at fit 18Lg's place (5,694) leaves the fitter no room to pack: 1,088-1,090 LABs needed of 963, all four
 seeds failed. Run 2 places only the memory side's registers (m92_sram 354, m92_psram 474, krikzz's pi_io 77 and sys_cfg 64:
 969), the rest free.
+
+## Fit 20g run 2 (18:12-18:20): fits, none shipped
+
+969 memory-side registers at fit 18Lg's places; all four seeds fit (98 %). The pins (slow model):
+
+| Build | SRAM read | WE past the address | PSRAM 0 A / OE | PSRAM 1 A / OE |
+|---|---|---|---|---|
+| fit 18Lg (clean on the console) | 28.7 | 1.5 | 19.1 / 16.9 | 16.6 / 14.6 |
+| fit 10b | 28.1 | 1.6 | 15.3 / 14.5 | 16.3 / 13.5 |
+| 20g seed 1 | 33.5 | 0.4 | 17.4 / 16.9 | 16.4 / 16.4 |
+| 20g seed 2 | 30.2 | 0.8 | 19.3 / 15.5 | 18.1 / 15.5 |
+| 20g seed 3 | 29.4 | 0.5 | 22.0 / 15.0 | 22.7 / 21.0 |
+| 20g seed 4 | 33.0 | 1.6 | 16.0 / 15.6 | 16.6 / 13.0 |
+
+The registers' places do not hold the pins' timing: the paths go through krikzz's top.sv (combinational muxes to the pins),
+which the fitter routes anew each time.
+
+**Corrected (docs/30 section 6 was wrong):** the PSRAM pins cannot explain the flat green. A PSRAM word has 7 clocks (175
+ns); the slowest address above (22.7 ns) + a 70 ns chip + setup is about 100 ns. The SRAM read is the tight one: the
+address is registered at one edge and the data taken at the next (25 ns), and the slow model's 28-33 ns is only safe because
+the console is far from the model's 85 degree corner. What has run clean on Gun Force II: SRAM read 28.7 / WE 1.5 (fit
+18Lg), 29.1 / 2.2 (fit 17 seed 3). What failed: 29.9 / 1.9 (fit 19g seed 2, green at once), 29.4 / 2.9 (fit 19g seed 1, RAM
+NG). The rule from here: **SRAM read at most 29.1 ns and WE at most 2.1 ns**; PSRAM not a criterion. Seeds 5-12:
+`fpga\fit20\build_m92_fit20g_more.bat`.
