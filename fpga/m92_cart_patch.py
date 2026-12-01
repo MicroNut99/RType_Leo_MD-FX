@@ -31,7 +31,7 @@ if not plain:
     input [17:0] sram_c_addr, input sram_c_req, output [15:0] sram_c_data, output sram_c_ack,
     output [17:0] sram_a,
     output [15:0] sram_dq_o,
-    output sram_dq_oe,
+    output sram_oe,
     output sram_we_n,
     output [1:0] sram_be_n,
     input [15:0] sram_dq_i,
@@ -73,32 +73,36 @@ if not plain: rep('''singleport_unreg_ram #(.widthad(15), .width(16), .name("VRA
     .wren(vram_we),
     .data(vram_data)
 );''', '''// (cart) vram: in the SRAM, m92_sram below''')
-if not plain: rep('''eeprom_28C64 eeprom(''', '''m92_sram cart_sram(
+if not plain: rep('''eeprom_28C64 eeprom(''', '''// (core 0x02xx, docs/32) the SRAM with margin on every pin: m92_sram2 - the CPU and GA21 held until their word is there
+m92_sram2 cart_sram(
     .clk(clk_sys),
     .reset(~reset_n),
+    .ce_pix(ce_pix),
     .cpu_addr(cpu_mem_addr[15:1]),
+    .cpu_rd(MRD & ~(cpu_rom_memrq | buffer_memrq | pf_vram_memrq | eeprom_memrq | timer_memrq)),   // (the core's read mux: any memory read not decoded is the RAM's word)
     .cpu_we({cpu_ram_memrq & MWR & ~cpu_n_ube, cpu_ram_memrq & MWR & ~cpu_mem_addr[0]}),
     .cpu_din(cpu_mem_out),
     .cpu_q(cpu_ram_dout),
-    .cpu_live(cpu_m_io & cpu_r_w & ~(cpu_rom_memrq | buffer_memrq | pf_vram_memrq | eeprom_memrq | timer_memrq)),
+    .cpu_ready(sram_cpu_ready),
     .vram_addr(vram_addr),
     .vram_we(vram_we),
     .vram_din(vram_data),
     .vram_q(vram_q),
     .buf_addr({bufram_cs, bufram_addr}),
+    .buf_live(dma_busy | buffer_memrq),
     .buf_we(bufram_we),
     .buf_din(bufram_data),
     .buf_q(bufram_q),
-    .buf_live(dma_busy | buffer_memrq),
+    .buf_ready(sram_buf_ready),
     .w_addr(sram_w_addr), .w_data(sram_w_data), .w_req(sram_w_req), .w_ack(sram_w_ack), .w_be(sram_w_be),
     .c_addr(sram_c_addr), .c_req(sram_c_req), .c_data(sram_c_data), .c_ack(sram_c_ack),
     .sram_a(sram_a),
     .sram_dq_o(sram_dq_o),
-    .sram_dq_oe(sram_dq_oe),
+    .sram_oe(sram_oe),
     .sram_we_n(sram_we_n),
     .sram_be_n(sram_be_n),
     .sram_dq_i(sram_dq_i),
-    .st_req(), .st_wait(), .st_wmax(), .st_lost()
+    .st_n(), .st_hold(), .st_hmax(), .st_wfull()
 );
 
 assign rgb15 = rgb_color[14:0];
@@ -106,6 +110,17 @@ assign snd_cmd = cpu_mem_out[7:0];
 assign snd_wr = IOWR & (cpu_word_addr[7:0] == 8'h00);
 
 eeprom_28C64 eeprom(''')
+if not plain:
+  # (core 0x02xx) the CPU waits for its RAM word as it waits for its ROM word (MiSTer's catch-up keeps its pace); GA21's
+  # copy waits for its buffer word
+  rep('''wire cpu_rom_ready;''', '''wire cpu_rom_ready_c, sram_cpu_ready, sram_buf_ready;
+wire cpu_rom_ready = cpu_rom_ready_c & sram_cpu_ready & (~buffer_memrq | sram_buf_ready);''')
+  rep('''    .rom_ready(cpu_rom_ready)''', '''    .rom_ready(cpu_rom_ready_c)''')
+  rep('''    .ce(ce_9m),
+
+    .reset(),''', '''    .ce(ce_9m & sram_buf_ready),
+
+    .reset(),''')
 P = '/*verilator public_flat_rd*/'
 rep('wire [15:0] cpu_mem_in;', f'logic [15:0] cpu_mem_in {P};')
 rep('wire [19:0] cpu_mem_addr;', f'wire [19:0] cpu_mem_addr {P};')

@@ -21,7 +21,7 @@ module m92_cart_top (
     output [7:0] snd_cmd,
     output snd_wr,
 
-    output [17:0] sram_a, output [15:0] sram_dq_o, output sram_dq_oe, output sram_we_n, output [1:0] sram_be_n,
+    output [17:0] sram_a, output [15:0] sram_dq_o, output sram_oe, output sram_we_n, output [1:0] sram_be_n,
     input [15:0] sram_dq_i,
 
     output [22:0] ps0_addr, output ps0_oe, input [15:0] ps0_dato,
@@ -87,7 +87,7 @@ m92 core(
     .rgb15(rgb15),
     .sram_w_addr(w_addr), .sram_w_data(w_data), .sram_w_req(w_req), .sram_w_ack(w_ack), .sram_w_be(w_be),
     .sram_c_addr(c_addr), .sram_c_req(c_req), .sram_c_data(c_data), .sram_c_ack(c_ack),
-    .sram_a(sram_a), .sram_dq_o(sram_dq_o), .sram_dq_oe(sram_dq_oe), .sram_we_n(sram_we_n), .sram_be_n(sram_be_n),
+    .sram_a(sram_a), .sram_dq_o(sram_dq_o), .sram_oe(sram_oe), .sram_we_n(sram_we_n), .sram_be_n(sram_be_n),
     .sram_dq_i(sram_dq_i),
     .dg_cols(dg_cols), .dg_hits(dg_hits), .dg_short(dg_short)
 );

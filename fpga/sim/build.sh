@@ -15,7 +15,7 @@ if [ -n "$CART" ] || [ -n "$CART2" ]; then
   python3 "$H/../m92_cart_patch.py" "$R/m92.sv" > "$P/m92.sv"
   python3 "$H/../ga22_cart_patch.py" "$R/ga22.sv" > "$P/ga22.sv"
   GA22="$P/ga22.sv"; [ -n "$CORE_GA22" ] && GA22="$R/ga22.sv"     # CORE_GA22=1: the core's own GA22 (a test)
-  EXTRA="$H/../rtl/m92_sram.sv"
+  EXTRA="$H/../rtl/m92_sram2.sv"
   DEFS="-DCART"; [ -n "$CORE_GA22" ] && DEFS="-DCART -DCORE_GA22 $XDEFS"
   ROMCACHE="$H/../rtl/m92_rom_cache.sv"
   if [ -n "$CART2" ]; then

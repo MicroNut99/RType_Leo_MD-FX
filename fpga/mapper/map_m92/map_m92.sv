@@ -59,14 +59,14 @@ module map_m92(
 	// jump table, MD+'s registers and the like - a few reads a frame.
 	wire sys0 = mout_ssf.rom0.oe | mout_ssf.rom0.we_lo | mout_ssf.rom0.we_hi;
 	wire sys1 = (mout_ssf.rom1.oe | mout_ssf.rom1.we_lo | mout_ssf.rom1.we_hi) & !w_ours;
-	wire [17:0] sr_a; wire [15:0] sr_dq; wire sr_oe_d, sr_we_n; wire [1:0] sr_be_n;
+	wire [17:0] sr_a; wire [15:0] sr_dq; wire sr_oe, sr_we_n; wire [1:0] sr_be_n;
 	wire [22:0] p0_a, p1_a; wire p0_oe, p1_oe;
 	m92_cart_top m92(
 		.clk_sys(clk40), .reset(rst_s[2]),
 		.bus_addr(rom_addr), .bus_ce(!cpu.ce_lo), .bus_oe(!cpu.oe), .bus_we(!cpu.we_lo | !cpu.we_hi), .bus_data(cpu.data),
 		.map_do(w_do), .ours(w_ours), .armed(w_armed), .on(w_on),
 		.ce_pix(), .R(), .G(), .B(), .HSync(), .VSync(), .HBlank(), .VBlank(), .snd_cmd(), .snd_wr(),
-		.sram_a(sr_a), .sram_dq_o(sr_dq), .sram_dq_oe(sr_oe_d), .sram_we_n(sr_we_n), .sram_be_n(sr_be_n), .sram_dq_i(mai.sram_do),
+		.sram_a(sr_a), .sram_dq_o(sr_dq), .sram_oe(sr_oe), .sram_we_n(sr_we_n), .sram_be_n(sr_be_n), .sram_dq_i(mai.sram_do),
 		.ps0_addr(p0_a), .ps0_oe(p0_oe), .ps0_dato(mai.rom0_do),
 		.ps1_addr(p1_a), .ps1_oe(p1_oe), .ps1_dato(mai.rom1_do),
 		.ps_steal({sys1, sys0}), .ps_grant(gr)
@@ -77,7 +77,7 @@ module map_m92(
 	always_comb begin
 		c_rom0.addr = p0_a; c_rom0.dati = 16'd0; c_rom0.oe = p0_oe; c_rom0.we_lo = 1'b0; c_rom0.we_hi = 1'b0;
 		c_rom1.addr = p1_a; c_rom1.dati = 16'd0; c_rom1.oe = p1_oe; c_rom1.we_lo = 1'b0; c_rom1.we_hi = 1'b0;
-		c_sram.addr = {4'd0, sr_a, 1'b0}; c_sram.dati = sr_dq; c_sram.oe = sr_we_n;
+		c_sram.addr = {4'd0, sr_a, 1'b0}; c_sram.dati = sr_dq; c_sram.oe = sr_oe;   // (core 0x02xx) the chip's OE from m92_sram2: off through a write's three clocks
 		c_sram.we_lo = !sr_we_n & !sr_be_n[0]; c_sram.we_hi = !sr_we_n & !sr_be_n[1];
 	end
 

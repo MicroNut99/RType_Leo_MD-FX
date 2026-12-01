@@ -88,23 +88,37 @@ int main(int argc, char** argv) {
     uint32_t q_bg = 0, q_sp = 0, q_cpu = 0; long n_chk = 0, n_badrom = 0;
     int c_front_locked = 0; long fixed_pics = 0, packed_pics = 0;
     int cs = 0; int c_front = -1, c_frame = 0, c_n = 0; std::vector<uint16_t> c_buf; long checked = 0, bad_pics = 0, bad_px = 0, cut_pics = 0; int last_checked = -1;
-    long b2b = 0; std::map<int, long> b2b_f;
+    long b2b = 0; std::map<int, long> b2b_f; long sram_viol = 0; std::map<int, long> sram_viol_f;
     long t_out[3] = {-1, -1, -1}, lat_max[3] = {0, 0, 0}, lat_h[3][64] = {}, n_late[3] = {0, 0, 0}; bool rq_d[3] = {false, false, false};
     std::map<int, long> late_f;
     while (frame < frames) {
         t->clk_sys = 1; t->eval();
         if (clk == 200) t->reset = 0;
-        // SRAM
-        {   // (docs/26) the write enable low in two clocks running at two addresses: the chip is never released between them
-            static int pwe = 0; static uint32_t pa_w = 0;
-            int we = !t->sram_we_n; uint32_t aa = t->sram_a & 0x3ffff;
-            if (we && pwe && aa != pa_w) { b2b++; b2b_f[frame]++; }
-            pwe = we; pa_w = aa;
-        }
+        // SRAM (core 0x02xx, docs/32): the console's chip, not an ideal one. TB_SRAM_IDEAL=1: the old model (a word a clock).
+        // A read's word is there only once its address has stood a whole clock before the edge that takes it (the pins'
+        // 11 ns + the chip's 10 ns + the data's 7 ns: 28 ns, more than a clock); otherwise garbage (0xDEAD).
+        // A write counts only if WE is low a whole clock with the same address in the clocks before and after it and OE
+        // off; any other WE (the address moving under it, OE on) is a violation - and writes the word at both addresses.
         {
-            uint32_t a = t->sram_a & 0x3ffff;
-            if (!t->sram_we_n) { uint16_t m = (t->sram_be_n & 1 ? 0 : 0x00ff) | (t->sram_be_n & 2 ? 0 : 0xff00); sram[a] = (sram[a] & ~m) | (t->sram_dq_o & m); }
-            t->sram_dq_i = sram[a];
+            static int pwe = 0, ppwe = 0; static uint32_t pa_w = 0, ppa = 0; static long a_since = 0; static uint32_t a_prev = 0xffffffff;
+            static uint16_t pd = 0; static int pbe = 3, poe = 1;
+            static bool ideal = getenv("TB_SRAM_IDEAL") != nullptr;
+            int we = !t->sram_we_n; uint32_t aa = t->sram_a & 0x3ffff;
+            if (aa != a_prev) { a_since = clk; a_prev = aa; }
+            if (we && pwe && aa != pa_w) { b2b++; b2b_f[frame]++; }
+            auto wr = [&](uint32_t a, uint16_t d, int be) { uint16_t m = (be & 1 ? 0x00ff : 0) | (be & 2 ? 0xff00 : 0); sram[a] = (sram[a] & ~m) | (d & m); };
+            if (ideal) {
+                if (we) wr(aa, t->sram_dq_o, (~t->sram_be_n) & 3);
+            } else {
+                // judge the previous clock's WE now that the address after it is known
+                if (pwe) {
+                    bool bad = (ppa != pa_w) || (aa != pa_w) || poe;   // the address moved as WE fell or rose, or OE on
+                    if (bad) { sram_viol++; sram_viol_f[frame]++; wr(ppa, pd, pbe); wr(aa, pd, pbe); }
+                    wr(pa_w, pd, pbe);
+                }
+            }
+            ppwe = pwe; ppa = pa_w; pwe = we; pa_w = aa; pd = t->sram_dq_o; pbe = (~t->sram_be_n) & 3; poe = t->sram_oe;
+            t->sram_dq_i = (ideal || clk - a_since >= 1) ? sram[aa] : 0xdead;
         }
         // TB_STEAL=n: about one clock in n the mapper takes a chip for 12-40 clocks (the 68000's or an SH2's cart read):
         // its own address on the pins, garbage for the core
@@ -331,10 +345,11 @@ int main(int argc, char** argv) {
     auto& G = t->rootp->vlSymsp->TOP__m92_cart_top__core__ga22;
     const char* pn[3] = {"CPU", "VRAM", "BUF"};
     { fprintf(stderr, "sram back-to-back writes (WE low two clocks running, the address changed): %ld; frames:", b2b); int n = 0; for (auto& p : b2b_f) if (n++ < 40) fprintf(stderr, " %d:%ld", p.first, p.second); fprintf(stderr, " (%d frames)\n", n); }
+    { fprintf(stderr, "sram write violations (WE without a stable address around it, or with OE on): %ld; frames:", sram_viol); int n = 0; for (auto& p : sram_viol_f) if (n++ < 40) fprintf(stderr, " %d:%ld", p.first, p.second); fprintf(stderr, "\n"); }
     for (int k = 0; k < 3; k++) { fprintf(stderr, "ga23 layer %d: rows late %ld, the longest wait %ld clocks; waits:", k, n_late[k], lat_max[k]); for (int l = 0; l < 64; l++) if (lat_h[k][l]) fprintf(stderr, " %d:%ld", l, lat_h[k][l]); fprintf(stderr, "\n"); }
     { fprintf(stderr, "ga23 frames with late rows:"); int n = 0; for (auto& p : late_f) { if (n++ < 200) fprintf(stderr, " %d:%ld", p.first, p.second); } fprintf(stderr, " (%d frames)\n", n); }
-    for (int i = 0; i < 3; i++) fprintf(stderr, "sram %-4s %10u requests, waited %.3f clocks on average, %u at most\n", pn[i], S.st_req[i], S.st_req[i] ? S.st_wait[i] / (double)S.st_req[i] : 0.0, S.st_wmax[i]);
-    fprintf(stderr, "sram writes lost: %u\n", S.st_lost);
+    { const char* sn[5] = {"cpu", "vram", "buf", "writer", "console"}; for (int i = 0; i < 5; i++) fprintf(stderr, "sram %-7s %10u accesses (%7.0f a frame)\n", sn[i], S.st_n[i], S.st_n[i] / (double)(frame ? frame : 1));
+      fprintf(stderr, "sram: the CPU held %u clocks (%.2f %%), GA21 held %u, the writer's word waited %u clocks\n", S.st_hold[0], 100.0 * S.st_hold[0] / (double)clk, S.st_hold[1], S.st_wfull); }
     const char* cn[3] = {"tiles", "sprites", "cpu"};
     for (int i = 0; i < 3; i++) fprintf(stderr, "psram %-7s %10u reads (%7.0f a frame), %.1f clocks on average, %u at most\n", cn[i], P.st_n[i], P.st_n[i] / (double)(frame ? frame : 1), P.st_n[i] ? P.st_wait[i] / (double)P.st_n[i] : 0.0, P.st_wmax[i]);
     fprintf(stderr, "sprites (GA22): %u columns drawn (%u from the column cache), %u dropped at a line's end, %u lines cut short, the longest fetch %u clocks\n", G.st_cols, G.st_hits, G.st_drop, G.st_short, G.st_wmax);
