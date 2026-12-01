@@ -99,3 +99,21 @@ and that the game sees the same RAM as MiSTer's core. The console decides.
 `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX\fpga\core0200\` with its own `mega-ed-pub` (fit 19's sources and
 krikzz's base, `m92_sram2.sv` in place of `m92_sram.sv`). Three seeds each; no register placements, no pin constraints.
 A seed is taken if timing is met; the pin report (`io.txt`) shows the read's 50 ns and the write's half clocks.
+
+### Core 0x0201 (R-Type Leo) built, 30 Nov 19:17
+
+All three seeds fit and meet timing (slow model, 40 MHz): 14,997 / 15,000 / 15,014 logic elements (97 %; fit 19r 14,960),
+setup slack +3.83 / +3.43 / +4.40 ns. The SRAM's pins (slow model; the falling-edge flip-flop's WE is "Fall"):
+
+| seed | SRM_A out max / min | WE (fall edge) out max / min | SRM_D in setup | write: address before WE falls / after WE rises | read: needed of 50 ns |
+|---|---|---|---|---|---|
+| 1 | 13.5 / 5.0 | 9.9 / 8.0 | 7.6 | 7.6 / 8.1 ns | 31.1 ns |
+| 2 | 11.2 / 5.5 | 10.8 / 9.2 | 6.9 | 10.5 / 7.2 ns | 28.1 ns |
+| 3 | 12.5 / 5.2 | 10.8 / 9.1 | 7.7 | 9.1 / 7.3 ns | 30.2 ns |
+
+(Before WE falls: 12.5 + WE's fastest - the address's slowest; after WE rises: 50 + the address's fastest - 37.5 - WE's
+slowest; a read: the address's slowest + the chip's 10 ns + the data's setup. Fits 10b-19 had 25 ns for the read and
+-1.5 to -2.9 ns after WE.) Every seed has 7 ns or more on every side, so the PSRAM's pins chose: **seed 3** (PSR0 out
+18.1 ns, PSR1 13.9, setups 8.0 / 7.0) is the closest to fit 19r seed 1's (17.9 / 15.4, 7.7 / 7.7), the R-Type core that
+ran clean on the console. Kit **`RType_Leo_MD-FX\sd_v15_core0201`**: `sd_v15_fit19r` with seed 3's `mega-pro.rbf`
+(md5 `a7dd9f7d...`, CORE 0201), the program V15 unchanged.
