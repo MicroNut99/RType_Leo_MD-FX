@@ -1,59 +1,101 @@
-# 34 - core 0x0200: the SRAM with margin on every pin (30 Nov 2026)
+# 34 - core 0x0200: the SRAM with margin on every pin (30 Nov - 1 Dec 2026)
 
 The owner, 30 Nov 2026: "YOU NEED TO TAKE OVER THIS PROJECT. REJECT THE PREVIOUS AI'S LOGIC AND USE YOUR OWN FROM THE
 GROUND UP. IT PROBABLY NEEDS A NEW CORE WITH A BRAND NEW PERSPECTIVE."
 
+(Written on branch `core-0200`. docs/32-33 are another session's, on `main`, at the same time: Gun Force II's memory
+layout and fit 20g. This core does not use fit 20g's placements; its kit is `fpga/core0200`, not `fpga/fit20`.)
+
 ## 1. What was wrong, read from the hardware
 
 The cart core keeps the M92's three big RAMs (the V33's work RAM, GA23's video RAM, GA21's sprite / palette buffer) in
-the EverDrive PRO's asynchronous SRAM (10 ns, 512 KB). Every core from fit 4 to fit 19 (`m92_sram.sv`) gave it **one
+the EverDrive PRO's asynchronous SRAM (10 ns, 512 KB). Every core from fit 4 to fit 20 (`m92_sram.sv`) gave it **one
 access a 40 MHz clock**:
 
 - **A read** was taken 25 ns after its address left a flip-flop. The fits' own pin reports (`io.txt`, docs/21-30) put
   the address at the pins 9-13 ns after the edge, the chip needs 10 ns, the data 5-9 ns of setup back in the FPGA:
-  **24-32 ns needed, 25 ns given.** Fit 10b (28.1 ns) and fit 19r seed 1 (28.9 ns) worked on the console by the slow
-  model's margin; fit 11 (32.3 ns) and fit 17 seed 3 (28.9 ns) failed the game's RAM test.
+  **24-32 ns needed, 25 ns given.**
 - **A write** held WE (and, through krikzz's `top.sv`, CE and the byte enables: the same signals) low for a whole clock,
   with the address changing on the same edges. The chip writes for as long as WE is low: as the address moves, the
-  word can land at the addresses the pins pass through. Fits 12 and 13 narrowed the pulse inside the clock (8.65 and
-  11.65 ns of overlap); fit 17 put a clock between two writes. All failed the RAM test.
+  word lands at the addresses the pins pass through. Fits 12 and 13 narrowed the pulse inside the clock; fit 17 put a
+  clock between two writes; fits 18L / 20g pin the registers where a working build had them. docs/33 measured Gun
+  Force II's fit 19g seed 1: WE low 2.9 ns past the address's change - RAM NG in the demo's third stage.
 
-Nothing here was constrained (`m92.sdc` has only the clock groups; krikzz's `top.sv` drives the pins through
-combinational logic): each build's routing decided whether the RAM held. That is why the same logic worked with one seed
-and failed with another, and why every change to the write path "broke" the RAM test - each change moved the routing.
+Nothing here can be constrained into safety: `top.sv` drives the pins through combinational logic, so each build's
+routing decided whether the RAM held. That is why the same logic worked with one seed and failed with another, and why
+every change anywhere "broke" the RAM test - each change moved the routing.
 
 **The bench never saw it**: `tb_cart`'s SRAM answered a word a clock and wrote whatever WE touched, cleanly.
 
 ## 2. The bench's SRAM is now the console's chip
 
 `tb_cart.cpp` (`TB_SRAM_IDEAL=1`: the old model):
-- a read's word is there only once its address has stood a whole clock before the edge that takes it (garbage, 0xDEAD,
-  otherwise);
-- a write counts only if WE is low with the same address in the clock before and after it, and OE off; any other WE is
-  counted ("sram write violations") and writes the word at both addresses, as the pins would.
+- a read's word is there only once its address has stood a whole clock before the edge that takes it (0xDEAD otherwise);
+- a write is judged at both clock edges: it counts only if its address stood at least half a clock when WE fell, did not
+  move while WE was low nor at the edge WE rose, and OE was off. Any other is counted ("sram write violations") and
+  writes the word at every address the pins showed.
 
-**Fit 19's logic with this model, R-Type Leo from power-on:** (section 4)
+**Fit 19's logic with this model, R-Type Leo from power-on:** 6,599,306 write violations in 40 frames (677 a frame from
+frame 1, the RAM test's thousands from frame 15); the CPU stops. The model shows what the console shows when a build's
+routing is unlucky - and fit 19 works on the console only because its routing happens to be lucky.
 
 ## 3. The new SRAM controller, `fpga/rtl/m92_sram2.sv`
 
 - **A read: 2 clocks on the pins (50 ns)** - ~28 ns needed: ~22 ns to spare whatever the routing.
-- **A write: 3 clocks** - the address and the data out with the chip deselected; WE (with CE and the byte enables)
-  low for the whole second clock; off in the third; the address and the data change only after that. ~20 ns of
-  address before WE falls, ~18 ns after it rises, a 25 ns pulse less the enables' skew (~4 ns, docs/22).
-- **The chip's OE is its own signal** (`sram_oe`: `map_m92.sv` used `sr_we_n` for it, so OE could not be off without
-  WE on) - off for the write's three clocks so the FPGA drives the data with the chip deselected.
-- **No port has a deadline it can miss.** GA23 reads its video RAM every pixel (6 clocks, from `ce_pix`): it has a fixed
-  place, ph 1-2 (a write ph 1-3); the data is there at the end of ph 2 and GA23 takes it at the end of ph 5. The other
-  ports start an access only if it ends by ph 0: two reads or one write a pixel. **The CPU and GA21 are held** - the CPU
-  through MiSTer's own ROM wait (`cpu_rom_ready`, with its catch-up of the clocks lost), GA21's copy through its clock
-  enable - until their word is there. The picture writer (its FIFO) and the console's window reads wait their turn.
-- The CPU's and the buffer's writes go into a one-word buffer each (the CPU goes on); a read waits for it to drain.
-- The demand is small (fit 19's bench, 600 frames of the attract mode: the CPU ~2,000 accesses a frame, the buffer ~3,200,
-  the writer at most 35,840 words a picture): the pixel's room for others is ~13 million reads or ~6.7 million writes
-  a second.
+- **A write: 2 clocks**, the address and the data out with the chip deselected (OE and WE off); **WE from a
+  falling-edge flip-flop**, low from the middle of the first clock to the middle of the second. The address and the data
+  stand 12.5 ns before WE falls and 12.5 ns after it rises; the chip needs 0, the pins' skew is ~4 ns (docs/22). The
+  falling-edge flip-flop is fed by a rising-edge one (`we_pre_n`): a half-clock path with no logic.
+- **The chip's OE is its own signal** (`sram_oe`; `map_m92.sv` used to make it from `sr_we_n`, so OE could not be off
+  without WE on). WE is high from configuration on.
+- **The pixel is the schedule.** GA23 reads its video RAM every pixel (6 clocks, from `ce_pix`): it has a fixed place,
+  ph 1-2; GA23 takes the word at the end of ph 5. The others have ph 3-0: two accesses a pixel (3-4, 5-0), in this
+  order - the console's window reads, GA21 waiting for a word, the CPU's read, a write from the FIFO, GA21's read-ahead,
+  the picture writer.
+- **The CPU and GA21 are held only for reads** - the CPU through MiSTer's own ROM wait (`cpu_rom_ready`, whose catch-up
+  gives back the clocks lost), GA21 through its clock enable. **A write never holds the CPU**: holding the V33 inside its
+  write cycle lost the write (found by the read-for-read trace at frame 262: the buffer test's word never written). The
+  write is followed through its strobe (MiSTer's block RAM is written in every clock of it: the last one stays) and goes
+  into a 4-word FIFO when the strobe ends or moves to another word. A CPU read waits only for a write to its own word;
+  GA21's reads only for writes to the buffer.
+- **GA21's copy is read ahead.** GA21 copies the buffer at 9 MHz (1,024 palette words, then the sprite list, up to 7
+  passes); read on demand, each word cost it up to 5 clocks and the copy ran into the next picture (the palette late in
+  lines 0-2, the console's red stripe in the bench). The buffer port is a stream of up to 4 words from the one asked
+  for; a word outside it starts it again there; a write to the buffer empties it.
+
+Size (yosys, generic 4-input LUTs, the statistics counters left out): 619 LUTs + ~395 flip-flops; `m92_sram.sv` 823 LUTs
++ 354 (646 logic elements in fit 19r). The fit is the owner's Quartus.
 
 Version **0x0201** (R-Type Leo, board 0x00) / **0x0202** (Gun Force II, board 0x06): the boot screen's CORE line.
 
 ## 4. Measured (the bench, MiSTer's core `68a4683` as the reference, every frame's picture hashed)
 
-(filled in below)
+R-Type Leo, 1,800 frames from power-on (`TB_PLAY=1`: the demo, a coin at 600, start at 700, then play):
+
+| | write violations | frames unlike MiSTer's | where |
+|---|---|---|---|
+| fit 19 logic, the old (ideal) SRAM | - | 108 | 276-291, 296, 376 (the boot's garbage fill and test), 495, 514-601 (the title's logo a frame apart), 703 |
+| **core 0x0200, the console's SRAM** | **0** | **113** | the same spans: 275-291, 295-296, 375-376, 494-495, 513-601, 703 |
+
+- The self test: **RAM TEST OK, ROM TEST OK**. From frame 704 (play) to 1,800: every frame equal to MiSTer's.
+- The CPU's reads equal MiSTer's, read for read, up to read 732,449 (frame ~298) - where fit 19's logic also leaves
+  MiSTer: an I/O read's place in a wait loop. The frames' differences are timing (the cart's ROM path is not MiSTer's
+  SDRAM), not data: fit 19 and core 0x0200 differ from MiSTer in the same places.
+- GA21's copy: 45,534 clocks in MiSTer, 45,900-47,400 here; never in a shown line after the boot test (frames 266-267,
+  the self test's own copies).
+- The CPU held 0.86 % of clocks (MiSTer's catch-up gives them back); the write FIFO never full when a write came.
+- The window: 1,797 pictures checked through it, 0 wrong.
+
+Gun Force II, 1,200 frames (`gunforc2`, board 0x06): fit 19g's logic 229 frames unlike MiSTer's, core 0x0200 250, in
+the same spans (466-512 the boot's garbage fill, then the pit's title animation a frame apart); 0 write violations; the
+CPU held 3.30 % (made up), the FIFO full for 48 half-clocks in all; 1,095 pictures through the window, 0 wrong.
+
+**What the bench cannot say**: the console. It says the controller's timing has margin on every pin by construction,
+and that the game sees the same RAM as MiSTer's core. The console decides.
+
+## 5. The fit and the kit
+
+`fpga/core0200/build_m92_core0200r.bat` (R-Type Leo) and `build_m92_core0200g.bat` (Gun Force II), on the owner's PC in
+`S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX\fpga\core0200\` with its own `mega-ed-pub` (fit 19's sources and
+krikzz's base, `m92_sram2.sv` in place of `m92_sram.sv`). Three seeds each; no register placements, no pin constraints.
+A seed is taken if timing is met; the pin report (`io.txt`) shows the read's 50 ns and the write's half clocks.

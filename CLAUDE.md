@@ -47,3 +47,9 @@ the picture as runs, the 32X program); this repository's README and `docs/` in n
 - **docs/31: R-Type Leo's state on one page - start there for R-Type.**
 - **docs/32: a tiles-only chip (`m92_psram_gf.sv`, `M92_GF_MEM`) fails - one chip reads a tile row in 16 clocks, three layers miss GA23's 48. The tiles need both chips; keep the shared layout + fit 19's rule.**
 - **docs/33: Gun Force II fit 19g seed 1 - green background at 81 s of the demo, then RAM NG + OBJ BUFFER RAM LOW NG (SRAM WE 2.9 ns past the address). Fit 20g = fit 19g logic with every register at fit 18Lg's place (`fpga/fit20/regs_locs.tcl`, `build_m92_fit20g.bat`, 0x0132). Until a fit 20g seed proves itself, Gun Force II's kit is `sd_v15_fit18g`. Never ship a seed whose SRAM WE overlap is past 2.1 ns.**
+- **docs/34 (branch `core-0200`, 1 Dec; the owner: "reject the previous AI's logic ... a new core"): core 0x0200 replaces
+  `m92_sram.sv` with `m92_sram2.sv` - a read 2 clocks, a write 2 clocks with WE from a falling-edge flip-flop (12.5 ns of
+  standing address on each side), so the RAM's safety no longer depends on a seed's routing (docs/28's "do not change the
+  write path" was about changes that kept one access a clock). The bench's SRAM is the console's chip (`tb_cart`, writes
+  judged at both edges): fit 19's logic dies on it, core 0x0200 passes both games. Kit `fpga\core0200` on the owner's PC,
+  `build_m92_core0200r.bat` / `g.bat` (0x0201 / 0x0202). Open: the fit, then the console.**

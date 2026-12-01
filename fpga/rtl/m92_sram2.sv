@@ -65,7 +65,7 @@ always_ff @(posedge clk) ph <= ce_pix ? 3'd0 : (ph == 3'd5 ? 3'd0 : ph + 3'd1);
 // in the middle of one lost writes (docs/34, the buffer test at frame 262). MiSTer's block RAM is written in every clock
 // of the strobe, so what stays is the strobe's last clock: the write is kept in pw (its data followed while it settles)
 // and goes into a FIFO when the strobe ends or moves to another word. The CPU and GA21 are held only for reads (as
-// MiSTer holds the CPU for its ROM), and a read waits until no write is waiting.
+// MiSTer holds the CPU for its ROM); a read waits only for a write to its own word (the CPU) or to the buffer (GA21).
 reg [17:0] f_a [4]; reg [15:0] f_d [4]; reg [1:0] f_be [4];
 reg [2:0] f_wp, f_rp;                    // (one more bit than the index: full / empty)
 wire [2:0] f_n = f_wp - f_rp;
