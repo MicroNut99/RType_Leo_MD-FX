@@ -69,3 +69,18 @@ Kits: `RType_Leo_MD-FX\sd_v15_fit19r` (V15, CORE 0121), `GunForce2\sd_v15_fit19g
   pit screen: 46,351 rows flagged late in 1,150 frames, yet its pictures there equal MiSTer's - a late row is not always a
   wrong pixel; R-Type Leo's demo is where it shows.)
 - Next: the still title on fit 19 on the console, measured the same way (each frame against the median), says what is left.
+
+## 6. Fit 19 on the console (the owner, 15:55-16:00, three videos)
+
+- **R-Type Leo, fit 19r seed 1 (CORE 0121)**: boots, RAM TEST OK, the title, the demo, BEST PILOTS, the second demo. **The
+  trunk's dashes are gone**: 16 frames running of the trunk (34.6-35.1 s) clean, where the 14:28 video (fit 18Lr) had dashes in
+  most. The status line shows Z 4-9: V15's second read of the line table did put words right (docs/28's stale table words are
+  real on the console).
+- **Gun Force II, fit 19g seed 2 (CORE 0122): broken** - two starts. Self test OK; the pit shows for a few seconds (first
+  start) or one frame (second), then **the background is a flat green** for good (the logo and the text still drawn; the next
+  screen green too). The bench's fit 19 title equals MiSTer's (section 5): this is the build on the console, not the logic.
+  Its PSRAM chip 1 pins are the slowest of the seeds looked at (address 17.3 ns, OE 16.5; fit 18Lg, which draws the pit:
+  16.6 / 14.6) - the tile data reading as nothing would give exactly a flat backdrop. Inferred, not proven. **A seed is now
+  chosen by its PSRAM pins as well as its SRAM pins.**
+- Gun Force II's kit `sd_v15_fit19g` now holds seed 1 (rbf 072620a4: SRAM 29.4 / 2.9, PSRAM 1 address 16.2, OE 14.9); seed
+  2's core is in `GunForce2\_to_delete`. `sd_v15_fit18g` (no rule, draws the pit, has the dashes) stays as the fallback.
