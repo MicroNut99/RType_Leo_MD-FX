@@ -56,3 +56,14 @@ blinks."
   none: a library call a pixel).
 
 Kit **`sd_v17_core0204`**: V17 + core 0x0204's rbf once built.
+
+### Core 0x0204 built (1 Dec 10:18-10:26): three seeds, 15,077-15,117 logic elements (98 %), timing met (+2.6 to +4.5 ns)
+
+| seed | setup slack | SRM_A out max / min | WE (fall) max / min | PSR0 A out / D setup | PSR1 A out / D setup |
+|---|---|---|---|---|---|
+| **1** | **+4.48** | 14.3 / 6.8 | 10.6 / 9.0 | 14.3 / 15.2 | 13.0 / 12.6 |
+| 2 | +3.76 | 13.8 / 5.7 | - | 16.0 / 13.7 | 12.7 / 14.4 |
+| 3 | +2.58 | 12.3 / 5.7 | - | 15.4 / 12.6 | 14.9 / 16.2 |
+
+Seed 1: the SRAM write 7.2 ns before WE falls and 8.7 after it rises, a read 33 ns of 50; the PSRAM's address 25 ns before
+CE# and 175 ns before the word is taken. Kit **`sd_v17_core0204`**: V17 + seed 1 (rbf `878c9d9a...`, CORE 0204).
