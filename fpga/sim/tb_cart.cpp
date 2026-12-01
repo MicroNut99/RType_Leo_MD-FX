@@ -376,7 +376,8 @@ int main(int argc, char** argv) {
                 uint64_t h = 14695981039346656037ULL;
                 for (int i = 0; i < 320 * y; i++) { h ^= img[i]; h *= 1099511628211ULL; }
                 fprintf(hlog, "%d %016llx %d\n", frame, (unsigned long long)h, y); fflush(hlog);
-                if (ppm_every && frame % ppm_every == 0) {
+                static int ppm_from = getenv("TB_PPM_FROM") ? atoi(getenv("TB_PPM_FROM")) : 1 << 30, ppm_to = getenv("TB_PPM_TO") ? atoi(getenv("TB_PPM_TO")) : 1 << 30;
+                if ((ppm_every && frame % ppm_every == 0) || (frame >= ppm_from && frame < ppm_to)) {
                     char fn[512]; snprintf(fn, sizeof fn, "%s/f%05d.ppm", od.c_str(), frame);
                     FILE* pp = fopen(fn, "wb"); fprintf(pp, "P6 320 %d 255\n", y);
                     for (int i = 0; i < 320 * y; i++) { uint8_t c3[3] = {(uint8_t)(img[i] >> 16), (uint8_t)(img[i] >> 8), (uint8_t)img[i]}; fwrite(c3, 1, 3, pp); }

@@ -720,6 +720,9 @@ int main(void)
     /* (docs/12) the FULL line: GA22's counts (fit 10's registers 10-12, read each picture: 16 bits wrap within a second),
        the copy's nanoseconds a word and its share of the second, the blanks each picture was held */
     const uint16_t ver = M_R(R_VER); const int fitn = ver >= 0x0103 ? 10 : ver >= 0x0102 ? 9 : ver >= 0x0101 ? 8 : 7;
+    /* (docs/35) core 0x0203 on: registers 10-12 are the PSRAM's measure - words that were not settled a clock before
+       they were taken (all reads / the tile rows'), the mapper's steals of a chip */
+    const int psm = ver >= 0x0203 && ver < 0x0300;
     uint16_t dg_last[3] = { 0, 0, 0 }; uint32_t dg_acc[3] = { 0, 0, 0 }, dg_show[3] = { 0, 0, 0 };
     if (fitn >= 10) for (int k = 0; k < 3; k++) dg_last[k] = M_R(R_DG(k));
     uint32_t copy_sum = 0, copy_words = 0, copy_sum_s = 0, ns_word = 0, held_s[3] = { 0, 0, 0 }, slow_s = 0;
@@ -818,9 +821,14 @@ int main(void)
             if (mdp_on) p = strs(p, " M+");
             if (sfx_count) { p = strs(p, " E"); p = decs(p, sfx_started); }
             if (sav_n || hs_put) { p = strs(p, " V"); p = decs(p, sav_n); if (hs_put) p = strs(p, "H"); }
+            if (psm) { p = strs(p, " T"); p = decs(p, dg_show[1]); if (dg_show[2]) { p = strs(p, " G"); p = decs(p, dg_show[2]); } }
             if (status == 2) {                                      /* (docs/12) the second line */
                 char *q = strs(b2, "FIT"); q = decs(q, (uint32_t)fitn);
-                if (fitn >= 10) {
+                if (psm) {
+                    q = strs(q, " N"); q = decs(q, dg_show[0]);
+                    q = strs(q, " T"); q = decs(q, dg_show[1]);
+                    q = strs(q, " G"); q = decs(q, dg_show[2]);
+                } else if (fitn >= 10) {
                     q = strs(q, " G"); q = decs(q, dg_show[0] / 1000);
                     q = strs(q, " H"); q = decs(q, dg_show[0] ? dg_show[1] * 100 / dg_show[0] : 0);
                     q = strs(q, " Q"); q = decs(q, dg_show[2]);

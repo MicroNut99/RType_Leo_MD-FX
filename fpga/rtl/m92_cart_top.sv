@@ -65,7 +65,9 @@ assign pw_ack = w_ack & ~poke_req;
 wire poke_ack = w_ack & poke_req;
 wire core_rst_n = rs[3];
 
-wire [15:0] dg_cols, dg_hits, dg_short;   // (fit 10, docs/11) GA22's counts for the window's registers 10-12
+wire [15:0] dg_cols, dg_hits, dg_short;   // (fit 10, docs/11) GA22's counts (no longer in the window)
+wire [15:0] ps_mm_all, ps_mm_bg, ps_steal_n;   // (docs/35) the window's registers 10-12 now: PSRAM words unsettled a clock
+                                               // before they are taken (all / tile rows), the mapper's steals
 
 m92 core(
     .clk_sys(clk_sys), .clk_ram(clk_sys),
@@ -100,6 +102,7 @@ m92_psram roms(
     .ps0_addr(ps0_addr), .ps0_oe(ps0_oe), .ps0_dato(ps0_dato),
     .ps1_addr(ps1_addr), .ps1_oe(ps1_oe), .ps1_dato(ps1_dato),
     .steal(ps_steal), .grant(ps_grant),
+    .mm_all(ps_mm_all), .mm_bg(ps_mm_bg), .steal_n(ps_steal_n),
     .st_wait(), .st_wmax(), .st_n()
 );
 
@@ -123,7 +126,7 @@ m92_window window(
     .snd_cmd(snd_cmd), .snd_wr(snd_wr & ~snd_p),
     .base0(B0), .base1(B1), .base2(B2),
     .c_addr(c_addr), .c_req(c_req), .c_data(c_data), .c_ack(c_ack),
-    .dg_cols(dg_cols), .dg_hits(dg_hits), .dg_short(dg_short)
+    .dg_cols(ps_mm_all), .dg_hits(ps_mm_bg), .dg_short(ps_steal_n)
 );
 
 endmodule
