@@ -21,3 +21,9 @@ the Gun Force II core that ran clean on the console at 14:25, its SRAM 28.7 / 1.
 only in `m92_psram.sv`'s choice of the next word, so the pins' paths can stay fit 18Lg's. Four seeds; a seed is taken
 only if its SRAM and both PSRAM chips' pins are within fit 18Lg's.
 `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX\fpga\fit20\build_m92_fit20g.bat` (version 0x0132).
+
+## Fit 20g run 1 (18:07): no fit
+
+Every register at fit 18Lg's place (5,694) leaves the fitter no room to pack: 1,088-1,090 LABs needed of 963, all four
+seeds failed. Run 2 places only the memory side's registers (m92_sram 354, m92_psram 474, krikzz's pi_io 77 and sys_cfg 64:
+969), the rest free.
