@@ -338,6 +338,10 @@ int main(int argc, char** argv) {
                 if (dma_in_line && !vb) { if (!dma_lines) dma_first = y; dma_lines++; }
                 dma_in_line = false;
                 x = 0; if (!vb) y++;
+#ifdef M92_FAULT
+                { static int ff = -2, fl0, fl1, fm; if (ff == -2) { ff = -1; if (getenv("TB_FAULT")) sscanf(getenv("TB_FAULT"), "%d:%d:%d:%d", &ff, &fl0, &fl1, &fm); }
+                  t->rootp->vlSymsp->TOP__m92_cart_top__roms.fault = (frame == ff && y >= fl0 && y <= fl1) ? fm : 0; }
+#endif
             }
             phb = hb;
             if (vb && !pvb) {

@@ -71,3 +71,21 @@ CE# and 175 ns before the word is taken. Kit **`sd_v17_core0204`**: V17 + seed 1
 **Core 0x0204's logic in the cart bench** (`tb_cart`, `TB_CONSOLE=1`, 11,150 frames from power-on): no 0xB7; after the 5th
 0x20 (frame 10,719) the fade, the title again and on (488 different pictures from frame 10,600, the last at 11,149);
 10,580 pictures through the window, 0 wrong; ROM answers 0 wrong.
+
+## 5. The dashes are in this video too (found again, 1 Dec afternoon)
+
+Section 2's scan missed them: they are low in contrast (the sun's pale yellow against the sky's darker yellow, under the
+60 it counted), so its "dashes" were runs off by more than 100. Found with `vscan.py` (work folder): a line that stands out
+from the lines above and below it in the video but not in MiSTer's frame. Demo 1, on the sun's upper edge (the owner's
+area): pictures 1,930-2,410 of the video, lines 68-92, e.g. 0:36.7 (line 68, x 104-108 and 112-116), 0:36.8, 0:36.9, 0:37.2.
+
+- **The layer**: MiSTer's core in the bench with its layers switched off one at a time (`tb` `TB_LAYERS`, new): the sun and
+  the sky round it are both GA23's layer 2. The dash pixels are layer 2's own sky colour - not a layer missing.
+- **Not a stale word**: the cart bench with one chip's tile-row words replaced by that chip's previous word (`M92_FAULT`,
+  `tb_cart TB_FAULT=frame:line0:line1:chips`, new) gives other colours (black, white), not the console's.
+- **A tile row from another line**: at 0:36.8 and 0:37.2 the dash is, pixel for pixel, layer 2 three lines higher (dy -3)
+  - the right tile, the wrong row of it. The row in a tile is the PSRAM address's low bits: an address read wrong. The
+  others match no single line (perhaps the two chips wrong differently; not shown).
+- That is what core 0x0204's PSRAM change addresses: in 0x0203 the address and CE# changed on the same edge (pins skewed by
+  routing could start a read on a half-changed address); in 0x0204 the address stands 25 ns before CE# falls. The console
+  decides. If the dashes stay: a core that reads each tile row twice and counts the mismatches.

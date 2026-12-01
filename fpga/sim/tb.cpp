@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
     Vm92* t = new Vm92;
     t->board_cfg = board; t->z80_reset_n = 1; t->dip_sw = getenv("TB_DIP") ? (uint32_t)strtoul(getenv("TB_DIP"), 0, 16) : 0; t->pause_rq = 0; t->cpu_turbo = 0; t->sample_attn = 0;
     t->coin = 0; t->start_buttons = 0; t->p1_input = 0; t->p2_input = 0; t->p3_input = 0; t->p4_input = 0;
-    t->dbg_en_layers = 7; t->dbg_solid_sprites = 0; t->en_sprites = 1; t->en_audio_filters = 0; t->sprite_freeze = 0;
+    t->dbg_en_layers = 7; int lay_from = getenv("TB_LAYERS_FROM") ? atoi(getenv("TB_LAYERS_FROM")) : 1 << 30, lay_v = getenv("TB_LAYERS") ? atoi(getenv("TB_LAYERS")) : 7; t->dbg_solid_sprites = 0; t->en_sprites = 1; t->en_audio_filters = 0; t->sprite_freeze = 0;
     t->ioctl_download = 0; t->ioctl_upload = 0; t->ioctl_wr = 0; t->hs_write = 0; t->hs_read = 0; t->bram_wr = 0;
     t->reset_n = 0;
     Chan bg, spr, cpu;
@@ -217,6 +217,7 @@ int main(int argc, char** argv) {
                     fclose(p);
                 }
                 frame++; y = 0;
+                if (frame >= lay_from) t->dbg_en_layers = lay_v;   // (docs/36) a layer off from that frame: what is behind it
             }
             pvb = vb;
         }

@@ -75,6 +75,12 @@ reg [1:0]  c_ch [2];
 reg        c_k [2];                       // 0 the request's first word in this chip, 1 its second
 reg [3:0]  c_cnt [2];
 reg [15:0] e_w [2];                       // (docs/35) the word one clock before it is taken
+`ifdef M92_FAULT
+// (docs/36, the bench only) fault[c]: chip c's tile-row words are given as that chip's previous word (a chip that did not
+// start a new read) - set by tb_cart for chosen lines
+reg [1:0] fault /*verilator public*/ = 2'b00;
+reg [15:0] last_w [2];
+`endif
 
 // the next job of chip c: the first channel (bg, sprite, cpu) with a word left in it that is not being read - but the
 // CPU first once its request has waited CPU_WAIT clocks (in sprite-heavy lines the tiles and sprites would keep it
@@ -129,6 +135,10 @@ always_ff @(posedge clk) begin
                     if (c == 0) ps0_oe <= 1'b0; else ps1_oe <= 1'b0;
                 end else if (c_cnt[c] == PS_LAT - 4'd1) begin
                     // the word is on the pins: word index in the request = 2 x k + c
+`ifdef M92_FAULT
+                    last_w[c] <= c == 0 ? ps0_dato : ps1_dato;
+                    if (fault[c] && c_ch[c] == 2'd0) r_w[c_ch[c]][{c_k[c], c[0]}] <= last_w[c]; else
+`endif
                     r_w[c_ch[c]][{c_k[c], c[0]}] <= c == 0 ? ps0_dato : ps1_dato;
                     if ((c == 0 ? ps0_dato : ps1_dato) != e_w[c]) begin
                         mm_all <= mm_all + 16'd1;
