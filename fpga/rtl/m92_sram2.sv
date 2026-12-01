@@ -72,6 +72,7 @@ wire c_rd_want = cpu_rd && !(q_ok && q_a == cpu_addr);
 // change while it waits in the buffer replaces it there)
 wire c_wr_new = (|cpu_we) && !(cw_done && cw_a == cpu_addr && cw_d == cpu_din && cw_be == cpu_we);
 wire c_wr_merge = c_wr_new && cw_pend && cw_pa == cpu_addr;
+wire c_acc = c_wr_new && (!cw_pend || c_wr_merge);    // a CPU write taken this clock
 reg c_rd_issued;                         // the CPU's read is on the pins
 reg c_drop, b_drop;                      // ... a write to its word came meanwhile: its data is old, not taken
 // buffer
@@ -81,6 +82,7 @@ reg bw_pend; reg [12:0] bw_pa; reg [15:0] bw_pd;
 wire b_rd_want = buf_live && !buf_we && !(bq_ok && bq_a == buf_addr);
 wire b_wr_new = buf_we && !(bw_done && bw_a == buf_addr && bw_d == buf_din);
 wire b_wr_merge = b_wr_new && bw_pend && bw_pa == buf_addr;
+wire b_acc = b_wr_new && (!bw_pend || b_wr_merge);    // a buffer write taken this clock
 reg b_rd_issued;
 // the console's read taken (c_req stays up until c_ack)
 reg con_busy;
@@ -130,7 +132,7 @@ always_ff @(posedge clk) begin
         if (w_req) st_wfull <= st_wfull + 1;
 
         // the CPU's write into its one-word buffer (the CPU goes on; its next access waits for the buffer)
-        if (c_wr_new && (!cw_pend || c_wr_merge)) begin
+        if (c_acc) begin
             cw_pend <= 1'b1; cw_pa <= cpu_addr; cw_pbe <= cpu_we | (c_wr_merge ? cw_pbe : 2'b00);
             // (merged with a waiting write to the same word: each byte the newer write's if it has it, else the older's)
             cw_pd[7:0] <= (cpu_we[0] || !c_wr_merge) ? cpu_din[7:0] : cw_pd[7:0];
@@ -142,7 +144,7 @@ always_ff @(posedge clk) begin
             end
             if (c_rd_issued && q_a == cpu_addr) c_drop <= 1'b1;
         end else if (!(|cpu_we)) cw_done <= 1'b0;
-        if (b_wr_new && (!bw_pend || b_wr_merge)) begin
+        if (b_acc) begin
             bw_pend <= 1'b1; bw_pa <= buf_addr; bw_pd <= buf_din; bw_done <= 1'b1; bw_a <= buf_addr; bw_d <= buf_din;
             // (GA21 asks the buffer for the word before the CPU's data strobe: a read of it may be on the pins - its
             // data is old and dropped; buf_q is the written word, whole, now)
@@ -158,9 +160,11 @@ always_ff @(posedge clk) begin
         end else begin
             // the access ends here: a read's data is taken at this edge (its address has stood two clocks)
             if (rd) case (kind)
-                K_CPU:  begin if (!c_drop) cpu_q <= sram_dq_i; q_ok <= !c_drop; c_rd_issued <= 1'b0; c_drop <= 1'b0; end
+                K_CPU:  begin   // (a write to its word taken now or while it ran: the data is old - read again)
+                    if (!c_drop && !(c_acc && cpu_addr == q_a)) cpu_q <= sram_dq_i;
+                    q_ok <= !c_drop && !(c_acc && cpu_addr == q_a); c_rd_issued <= 1'b0; c_drop <= 1'b0; end
                 K_VRAM: vram_q <= sram_dq_i;
-                K_BUF:  begin if (!b_drop) begin buf_q <= sram_dq_i; bq_ok <= 1'b1; end b_rd_issued <= 1'b0; b_drop <= 1'b0; end
+                K_BUF:  begin if (!b_drop && !b_acc) begin buf_q <= sram_dq_i; bq_ok <= 1'b1; end b_rd_issued <= 1'b0; b_drop <= 1'b0; end
                 K_CON:  begin c_data <= sram_dq_i; c_ack <= 1'b1; end
                 default: ;
             endcase
