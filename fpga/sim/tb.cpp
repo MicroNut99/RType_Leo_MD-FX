@@ -173,6 +173,11 @@ int main(int argc, char** argv) {
             busy_ch = pend[best].first; busy_addr = pend[best].second; pend.erase(pend.begin() + best); busy_until = rc + LAT;
         }
         if (sys && (t->rootp->vlSymsp->TOP__m92.dma_busy || t->rootp->vlSymsp->TOP__m92.objram_we)) dma_in_line = true;
+        { static bool dl = getenv("TB_DMALOG") != nullptr; static bool pb = false; static long b0 = 0; static int y0 = 0;
+          if (dl && sys) { bool b = t->rootp->vlSymsp->TOP__m92.dma_busy;
+            if (b && !pb) { b0 = g_sysclk; y0 = y; }
+            if (!b && pb) fprintf(stderr, "DMA frame %d line %d -> %d: %ld clocks\n", frame, y0, y, (long)(g_sysclk - b0));
+            pb = b; } }
         if (sys) { long d = t->rootp->vlSymsp->TOP__m92.deferred_ce; if (d > dce_max) dce_max = d; }
         if (sys) { g_sysclk++; if (t->ce_pix) g_phase = 0; else g_phase = (g_phase + 1) % 6; }
         // video, on the pixel enable
@@ -229,7 +234,7 @@ int main(int argc, char** argv) {
             if (!r.cpu_n_bcyst && !t_pbc_low) t_pbc_low = true;
             if (t_pbc_low && r.cpu_n_bcyst) { t_wait = true; t_pbc_low = false; }
             if (t_wait && r.ce_1_cpu) {
-                { static bool offrom = getenv("TB_TRACE_OFFROM") != nullptr;   // (docs/32) as tb_cart's: off the ROM only, no clock
+                { static bool offrom = getenv("TB_TRACE_OFFROM") != nullptr;   // (docs/34) as tb_cart's: off the ROM only, no clock
                   if (!offrom) fprintf(trf, "%d %ld %05x %d %04x\n", frame, g_sysclk, r.cpu_mem_addr, r.cpu_m_io * 2 + r.cpu_r_w, r.cpu_r_w ? r.cpu_mem_in : r.cpu_mem_out);
                   else if (r.cpu_mem_addr >= 0xc0000 || !r.cpu_m_io) fprintf(trf, "%d %05x %d %04x\n", frame, (unsigned)r.cpu_mem_addr, r.cpu_m_io * 2 + r.cpu_r_w, (unsigned)(r.cpu_r_w ? r.cpu_mem_in : r.cpu_mem_out)); }
                 t_wait = false;

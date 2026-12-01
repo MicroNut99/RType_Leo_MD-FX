@@ -73,7 +73,7 @@ if not plain: rep('''singleport_unreg_ram #(.widthad(15), .width(16), .name("VRA
     .wren(vram_we),
     .data(vram_data)
 );''', '''// (cart) vram: in the SRAM, m92_sram below''')
-if not plain: rep('''eeprom_28C64 eeprom(''', '''// (core 0x02xx, docs/32) the SRAM with margin on every pin: m92_sram2 - the CPU and GA21 held until their word is there
+if not plain: rep('''eeprom_28C64 eeprom(''', '''// (core 0x02xx, docs/34) the SRAM with margin on every pin: m92_sram2 - the CPU and GA21 held until their word is there
 m92_sram2 cart_sram(
     .clk(clk_sys),
     .reset(~reset_n),
