@@ -91,6 +91,7 @@ int main(int argc, char** argv) {
     long b2b = 0; std::map<int, long> b2b_f; long sram_viol = 0; std::map<int, long> sram_viol_f;
     long t_out[3] = {-1, -1, -1}, lat_max[3] = {0, 0, 0}, lat_h[3][64] = {}, n_late[3] = {0, 0, 0}; bool rq_d[3] = {false, false, false};
     std::map<int, long> late_f;
+    FILE* dlog = fopen((od + "/dma.txt").c_str(), "w"); bool dma_in_line = false; int dma_first = 0, dma_lines = 0;
     FILE* trf = getenv("TB_TRACE") ? fopen(getenv("TB_TRACE"), "w") : nullptr; bool t_pbc_low = false, t_wait = false;
     int tr_from = getenv("TB_TRACE_FROM") ? atoi(getenv("TB_TRACE_FROM")) : 0;
     while (frame < frames) {
@@ -100,9 +101,9 @@ int main(int argc, char** argv) {
           if (frame == bl && bn < 3000) {
             auto& Q = t->rootp->vlSymsp->TOP__m92_cart_top__core__cart_sram;
             auto& r = t->rootp->vlSymsp->TOP__m92_cart_top__core;
-            if (Q.buf_live || Q.buf_we || Q.bw_pend || Q.b_rd_issued) { bn++;
-              fprintf(stderr, "BUF %ld ph%d a=%04x we=%d din=%04x q=%04x rdy=%d | bq_a=%04x bq_ok=%d bw_pend=%d bw_pa=%04x bw_pd=%04x b_rd_iss=%d b_drop=%d kind=%d left=%d | cpu %05x mout=%04x ce1=%d\n",
-                clk, Q.ph, Q.buf_addr, Q.buf_we, Q.buf_din, Q.buf_q, Q.buf_ready, Q.bq_a, Q.bq_ok, Q.bw_pend, Q.bw_pa, Q.bw_pd, Q.b_rd_issued, Q.b_drop, Q.kind, Q.left, r.cpu_mem_addr, r.cpu_mem_out, r.ce_1_cpu); } } }
+            if ((Q.buf_live || Q.buf_we || Q.f_wp != Q.f_rp || Q.b_rd_issued) && (!getenv("TB_BUFLOG_A") || (Q.buf_addr & 0x1fff) < (unsigned)atoi(getenv("TB_BUFLOG_A")) || (Q.sram_a & 0x3ffff) == 0x10001)) { bn++;
+              fprintf(stderr, "BUF %ld ph%d a=%04x we=%d din=%04x q=%04x rdy=%d | s_base=%04x s_n=%d fifo=%d bw_a=%04x bw_d=%04x b_rd_iss=%d b_drop=%d kind=%d left=%d | cpu %05x mout=%04x ce1=%d\n",
+                clk, Q.ph, Q.buf_addr, Q.buf_we, Q.buf_din, Q.buf_q, Q.buf_ready, Q.s_base, Q.s_n, (int)(Q.f_wp - Q.f_rp) & 15, Q.bw_a, Q.bw_d, Q.b_rd_issued, Q.b_drop, Q.kind, Q.left, r.cpu_mem_addr, r.cpu_mem_out, r.ce_1_cpu); } } }
         // TB_TRACE=<file> (docs/32): as tb.cpp's - each value the CPU takes from its bus (the first ce_1 after n_bcyst
         // rises), but only off the ROM (addresses 0xC0000 on, and I/O): RAM, buffer, video
         if (trf && frame >= tr_from) {
@@ -114,6 +115,7 @@ int main(int argc, char** argv) {
                 t_wait = false;
             }
         }
+        if (t->rootp->vlSymsp->TOP__m92_cart_top__core.dma_busy || t->rootp->vlSymsp->TOP__m92_cart_top__core.objram_we) dma_in_line = true;
         if (clk == 200) t->reset = 0;
         // SRAM (core 0x02xx, docs/32): the console's chip, not an ideal one. TB_SRAM_IDEAL=1: the old model (a word a clock).
         // A read's word is there only once its address has stood a whole clock before the edge that takes it (the pins'
@@ -311,7 +313,12 @@ int main(int argc, char** argv) {
                 if (y < 240) cur[y * 320 + x] = ((t->B >> 3) << 10) | ((t->G >> 3) << 5) | (t->R >> 3);
             }
             if (!hb) x++;
-            if (hb && !phb) { x = 0; if (!vb) y++; }
+            if (hb && !phb) {
+                // GA21's copy in a shown line (MiSTer's never is in R-Type Leo's attract mode): dma.txt as tb.cpp's
+                if (dma_in_line && !vb) { if (!dma_lines) dma_first = y; dma_lines++; }
+                dma_in_line = false;
+                x = 0; if (!vb) y++;
+            }
             phb = hb;
             if (vb && !pvb) {
                 if (t->on) {
@@ -345,6 +352,7 @@ int main(int argc, char** argv) {
                     int p = (right ? 1 : 0) | (left ? 2 : 0) | (ph == 2 ? 4 : 0) | (ph == 0 ? 8 : 0) | ((fr % 8 < 4) ? 16 : 0) | ((fr % 600 < 120) ? 32 : 0);
                     push(W | 0x60000 | ((p | (start << 10) | (coin << 11)) << 1), false, 0, 12, 0);    // the pad, through the window
                 }
+                if (dma_lines) { fprintf(dlog, "%d %d %d\n", frame, dma_first, dma_lines); fflush(dlog); dma_lines = 0; }
                 uint64_t h = 14695981039346656037ULL;
                 for (int i = 0; i < 320 * y; i++) { h ^= img[i]; h *= 1099511628211ULL; }
                 fprintf(hlog, "%d %016llx %d\n", frame, (unsigned long long)h, y); fflush(hlog);

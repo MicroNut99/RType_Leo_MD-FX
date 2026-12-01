@@ -89,7 +89,7 @@ m92_sram2 cart_sram(
     .vram_din(vram_data),
     .vram_q(vram_q),
     .buf_addr({bufram_cs, bufram_addr}),
-    .buf_live(dma_busy | buffer_memrq),
+    .buf_live(dma_busy | (buffer_memrq & MRD)),
     .buf_we(bufram_we),
     .buf_din(bufram_data),
     .buf_q(bufram_q),
