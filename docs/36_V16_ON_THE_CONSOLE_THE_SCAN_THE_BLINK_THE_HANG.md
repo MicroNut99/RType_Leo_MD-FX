@@ -67,3 +67,7 @@ Kit **`sd_v17_core0204`**: V17 + core 0x0204's rbf once built.
 
 Seed 1: the SRAM write 7.2 ns before WE falls and 8.7 after it rises, a read 33 ns of 50; the PSRAM's address 25 ns before
 CE# and 175 ns before the word is taken. Kit **`sd_v17_core0204`**: V17 + seed 1 (rbf `878c9d9a...`, CORE 0204).
+
+**Core 0x0204's logic in the cart bench** (`tb_cart`, `TB_CONSOLE=1`, 11,150 frames from power-on): no 0xB7; after the 5th
+0x20 (frame 10,719) the fade, the title again and on (488 different pictures from frame 10,600, the last at 11,149);
+10,580 pictures through the window, 0 wrong; ROM answers 0 wrong.
