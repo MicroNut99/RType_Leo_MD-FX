@@ -2,14 +2,14 @@
 // Written for this port (GPL-2.0-or-later, as the MiSTer core it serves). clk = clk_sys (40 MHz).
 //
 // Each picture's 224 lines from `top` (of the core's 240 visible; fit 9, docs/09: the load port's word 2 - R-Type Leo's
-// score is on its last lines, Gun Force II's on its first), 320 pixels each (the core's 319 and a black one), as the 32X VDP's run-length mode
+// score is on its last lines), 320 pixels each (the core's 319 and a black one), as the 32X VDP's run-length mode
 // (mode 3: a word a run, its length - 1 in the high byte, its colour's number in the low): Mega Man X CD32X's fit 9
 // format, at 320 pixels wide. Each picture's colours numbered 1-255 in the order met (0 stays black), from a 512-entry
 // hash table (block RAM: valid, BGR555, number), cleared after each picture. A picture with more than 255 colours (the
 // title's logo has ~1,100) is flagged and the next pictures use a fixed palette (3 bits of red and green, 2 of blue:
 // the colour's own bits, no table) until one of them would have fitted again (tried every 32nd picture).
 // MAME over a whole game (docs/06): at most 216 colours a picture in play, at most 36,211 runs.
-// PACKED (docs/07): a picture whose runs were 35,840 or more (Gun Force II: 38,000-47,000 in play, past RUN_CAP) makes the
+// PACKED (docs/07): a picture whose runs were 35,840 or more (past RUN_CAP) makes the
 // next ones the 32X's packed mode instead - 8 bits a pixel, 160 words a line, 35,840 words whatever is in it - until a
 // picture's runs (still counted) fall under PK_OFF. Info word 0 is then 35,840 and bit 2 of the flags is set.
 //

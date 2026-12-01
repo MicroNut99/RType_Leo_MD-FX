@@ -10,7 +10,7 @@ into the 32X's SDRAM before the core starts (up to <preload KB>, 160). <cap s>: 
 saw may be (0: no cap); one it saw keeps its whole length (25 s at most).
 SFX_FROM=<frame> (390): where each recording is sliced (rec22.sh cuts its recordings at 380 as it goes: 10). Rate 22050
 (docs/11, R-Type Leo): MAME's samples as they are, no averaging.
-<loops>: commands (hex, comma) whose sound never ends in MAME (docs/09: Gun Force II's ambient hums, stopped by 0x20):
+<loops>: commands (hex, comma) whose sound never ends in MAME (docs/09; stopped by 0x20):
 kept to one period after the first 0.5 s, found by the sound's autocorrelation (0.25-2.5 s), and played round and round.
 The file (big-endian): 'M9FX', u16 count, u16 rate, then 12 bytes an effect (u8 command, u8 flags - bit 0 preload, bit 1
 loop -, u16 the loop's start in samples, u32 offset from the file's start, u32 length), then the samples (int8); no

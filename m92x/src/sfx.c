@@ -1,4 +1,4 @@
-/* sfx.c - R-Type Leo MD-FX / Gun Force II (docs/08): the game's sound effects on the 32X's PWM. MIT (Mega Man X CD32X's
+/* sfx.c - R-Type Leo MD-FX (docs/08): the game's sound effects on the 32X's PWM. MIT (Mega Man X CD32X's
  * sfx.c, its engine: Road Rash CD32X's engine.c way).
  *
  * The cart has no sound board: the effects the game asks it for are played by the 32X. Each one was recorded once from
@@ -35,7 +35,7 @@ static uint32_t fx_addr(uint32_t o)
 
 #define FP 12
 typedef struct { const int8_t *data; uint32_t len, gen, step, loop; } Voice;   /* len, pos, loop: 20.12 (the audit, docs/10:
-   16.16 wrapped past 5.9 s - Gun Force II's 0x70 / 0x71 are 18-20 s); loop past len: once */
+   16.16 wrapped past 5.9 s); loop past len: once */
 static Voice voice[VOICES];                                                 /* (the master writes them past the cache) */
 static uint8_t voice_cmd[VOICES]; static uint32_t voice_age[VOICES], age;
 static const int8_t *fx_ptr[256]; static uint32_t fx_len[256], fx_loop[256];   /* fx_loop: the loop's start + 1 (0: none) */
@@ -96,7 +96,7 @@ int sfx_init(void)
         const uint32_t len = (uint32_t)e[8] << 24 | (uint32_t)e[9] << 16 | (uint32_t)e[10] << 8 | e[11];
         const int c = e[0];
         fx_len[c] = len;
-        fx_loop[c] = (e[1] & 2) ? (uint32_t)(e[2] << 8 | e[3]) + 1 : 0;   /* (docs/09: Gun Force II's hums, until 0x20) */
+        fx_loop[c] = (e[1] & 2) ? (uint32_t)(e[2] << 8 | e[3]) + 1 : 0;   /* (docs/09: an effect that loops until 0x20) */
         if ((e[1] & 1) && used + len <= PRE_MAX) {
             const volatile int8_t *s = (const volatile int8_t *)(fx_addr(off) | 0x20000000u);
             for (uint32_t k = 0; k < len; k++) pre[used + k] = s[k];

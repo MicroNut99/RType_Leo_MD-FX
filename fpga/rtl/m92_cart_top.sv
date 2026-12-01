@@ -36,8 +36,8 @@ wire [31:0] bg_d; wire [63:0] sp_d, cpu_d;
 wire [14:0] rgb15;
 wire [17:0] w_addr, c_addr; wire [15:0] w_data, c_data; wire w_req, w_ack, c_req, c_ack;
 wire [8:0] cfg_board; wire [23:0] cfg_dip; wire [7:0] cfg_top;
-// (fit 18, docs/29) a core for one game: M92_GAME_BOARD (Quartus VERILOG_MACRO, the kit's .qsf) fixes the board byte - R-Type
-// Leo 9'h000, Gun Force II 9'h006, as the 68000 writes them - so the board's choices are constants; without it, fit 10b's
+// (fit 18, docs/29) M92_GAME_BOARD (Quartus VERILOG_MACRO, the kit's .qsf) fixes the board byte - R-Type Leo's 9'h000, as
+// the 68000 writes it - so the board's choices are constants; without it, fit 10b's
 // (the load port's byte). Nothing else changes: the SRAM, PSRAM, writer and window logic are fit 10b's.
 `ifdef M92_GAME_BOARD
 wire [8:0] game_board = `M92_GAME_BOARD;
@@ -92,11 +92,7 @@ m92 core(
     .dg_cols(dg_cols), .dg_hits(dg_hits), .dg_short(dg_short)
 );
 
-`ifdef M92_GF_MEM
-m92_psram_gf roms(       // (docs/32) Gun Force II's own layout: chip 1 the tiles alone, chip 0 the CPU ROM and the sprites
-`else
 m92_psram roms(
-`endif
     .clk(clk_sys), .reset(~core_rst_n),
     .bg_addr(bg_a), .bg_req(bg_req), .bg_dout(bg_d), .bg_rdy(bg_rdy),
     .sp_addr(sp_a), .sp_req(sp_req), .sp_dout(sp_d), .sp_rdy(sp_rdy),

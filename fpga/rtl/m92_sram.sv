@@ -60,11 +60,6 @@ reg [12:0] l_buf_a; reg l_buf_we; reg [15:0] l_buf_d;
 // the access in the SRAM this clock: whose, and a read or not
 reg [1:0] f_port; reg f_read; reg f_valid;
 reg f_con, c_busy;          // the console's read on the pins; its request taken (c_req stays up until c_ack)
-`ifdef M92_RD_NEG
-reg        rd_valid, rd_con, wq_valid;
-reg [1:0]  rd_port, wq_port, wq_be;
-reg [15:0] wq_d;
-`endif
 
 wire [17:0] a_cpu = {3'b000, cpu_addr};
 wire [17:0] a_vram = {3'b001, vram_addr};
@@ -125,13 +120,9 @@ always_ff @(posedge clk) begin
     if (reset) begin
         for (i = 0; i < 3; i = i + 1) begin p_pend[i] <= 1'b0; p_reread[i] <= 1'b0; st_req[i] <= 0; st_wait[i] <= 0; st_wmax[i] <= 0; end
         st_lost <= 0;
-`ifdef M92_RD_NEG
-        rd_valid <= 1'b0; rd_con <= 1'b0; wq_valid <= 1'b0;
-`endif
         f_valid <= 1'b0; sram_we_n <= 1'b1; sram_dq_oe <= 1'b0; c_ack <= 1'b0; f_con <= 1'b0; c_busy <= 1'b0;
         l_cpu_a <= 15'h7fff; l_vram_a <= 15'h7fff; l_buf_a <= 13'h1fff; w_buf_a <= 13'h1fff; w_cpu_a <= 15'h7fff;
     end else begin
-`ifndef M92_RD_NEG
         // the read that ran last clock: its data is on the pins now
         if (f_valid && f_read) begin
             case (f_port)
@@ -140,11 +131,6 @@ always_ff @(posedge clk) begin
             default: buf_q <= sram_dq_i;
             endcase
         end
-`else
-        // (docs/34) the read that ran last clock: taken at the falling edge after this one (rd_*), its port told now
-        rd_valid <= f_valid && f_read; rd_port <= f_port; rd_con <= f_con;
-        wq_valid <= 1'b0;
-`endif
         l_cpu_a <= cpu_addr; l_cpu_we <= cpu_we; l_cpu_d <= cpu_din;
         l_vram_a <= vram_addr; l_vram_we <= vram_we; l_vram_d <= vram_din;
         l_buf_a <= buf_addr; l_buf_we <= buf_we; l_buf_d <= buf_din;
@@ -174,11 +160,7 @@ always_ff @(posedge clk) begin
         f_port <= pick;
         sram_we_n <= 1'b1; sram_dq_oe <= 1'b0;
         c_ack <= 1'b0; f_con <= 1'b0;
-`ifndef M92_RD_NEG
         if (f_con) begin c_data <= sram_dq_i; c_ack <= 1'b1; end
-`else
-        if (f_con) c_ack <= 1'b1;                          // (docs/34: c_data taken at the falling edge, before c_ack is seen)
-`endif
         if (!pick_ok) begin
             // a free clock: the console's read, else the writer's word
             if (c_req && !c_busy) begin sram_a <= c_addr; sram_be_n <= 2'b00; f_con <= 1'b1; c_busy <= 1'b1; end
@@ -195,44 +177,15 @@ always_ff @(posedge clk) begin
             if (k_wr) begin
                 sram_we_n <= 1'b0; sram_dq_oe <= 1'b1; sram_dq_o <= k_d; sram_be_n <= ~k_be;
                 f_read <= 1'b0;
-`ifndef M92_RD_NEG
                 case (pick)
                 2'd0: begin if (k_be[0]) cpu_q[7:0] <= k_d[7:0]; if (k_be[1]) cpu_q[15:8] <= k_d[15:8]; end
                 2'd1: vram_q <= k_d;
                 default: buf_q <= k_d;
                 endcase
-`else
-                wq_valid <= 1'b1; wq_port <= pick; wq_d <= k_d; wq_be <= k_be;     // (docs/34: q at the falling edge)
-`endif
             end else begin
                 sram_be_n <= 2'b00; f_read <= 1'b1;
             end
         end
     end
 end
-`ifdef M92_RD_NEG
-// (docs/34, fit 21) The SRAM's reads taken at the falling edge: an address goes out at a rising edge (sram_a, from a
-// flip-flop) and its data is taken a clock and a half later instead of a clock - 37.5 ns for the pins, the chip and the
-// board in place of 25 (the slow model gave 28-34 ns, so the read's margin depended on each build's routing). The
-// ports' q change at that falling edge instead of the rising edge before it: the core samples them at rising edges
-// only, so it sees each word at the same clock as before (the bench: every frame equal). A write's q (as before: at
-// once) moves to the falling edge after it, too, so one edge drives each q. The pins and the writes are unchanged.
-always_ff @(negedge clk) begin
-    if (rd_valid) begin
-        case (rd_port)
-        2'd0: cpu_q <= sram_dq_i;
-        2'd1: vram_q <= sram_dq_i;
-        default: buf_q <= sram_dq_i;
-        endcase
-    end
-    if (rd_con) c_data <= sram_dq_i;
-    if (wq_valid) begin
-        case (wq_port)
-        2'd0: begin if (wq_be[0]) cpu_q[7:0] <= wq_d[7:0]; if (wq_be[1]) cpu_q[15:8] <= wq_d[15:8]; end
-        2'd1: vram_q <= wq_d;
-        default: buf_q <= wq_d;
-        endcase
-    end
-end
-`endif
 endmodule

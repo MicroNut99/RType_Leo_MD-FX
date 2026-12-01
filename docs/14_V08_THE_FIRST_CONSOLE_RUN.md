@@ -5,12 +5,9 @@ start". Gone through at 1 picture a second and the crash at 5.
 
 ## What the console showed
 
-- **Both games run.** Gun Force II: the RAM / ROM test, the attract (the city, the logo), the name entry, Mission 1 in
-  play - P 20-37, S 60, copies of 29 ms (ares: 19-23), 8-bit pictures (B35), the music (M+) and effects (E). R-Type Leo:
-  its RAM / ROM test, the title, INSERT COIN. Fit 10b's core is "CORE 0103".
-- **Start held** (the menu): Gun Force II - the core pauses (the last picture stays ~1 s, the effects' count stops) and
-  then "STARTING THE CORE": the program begins again, the menu never drawn. R-Type Leo - the menu opens at the title,
-  stays 6 s, then the same. After that both start over and over ("STARTING THE CORE" / "THE CORE IS THERE"), with
+- **The game runs.** R-Type Leo: its RAM / ROM test, the title, INSERT COIN. Fit 10b's core is "CORE 0103".
+- **Start held** (the menu): the menu opens at the title,
+  stays 6 s, then the same. After that the program starts over and over ("STARTING THE CORE" / "THE CORE IS THERE"), with
   nothing pressed, and end on "STARTING THE CORE".
 
 ## Why (inferred: no console log)
@@ -42,5 +39,5 @@ Whether this was the cause: the console says. If it starts again by itself, the 
 
 ## The kits (`sd_v08`)
 
-`R-Type_Leo_32X_MD+FX_V08.32X`, `Gunforce2_32X_MD+FX_V08.32X`, the `.cue` and tracks, fit 10b's `mega-pro.rbf`,
+`R-Type_Leo_32X_MD+FX_V08.32X`, the `.cue` and tracks, fit 10b's `mega-pro.rbf`,
 `README_V08.txt`.

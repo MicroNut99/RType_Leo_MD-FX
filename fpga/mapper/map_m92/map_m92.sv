@@ -1,4 +1,4 @@
-// map_m92.sv - R-Type Leo MD-FX / Gun Force II CD-FX: the cart core. As Mega Man X CD32X's map_mmx (and Gate of Thunder's
+// map_m92.sv - R-Type Leo MD-FX: the cart core. As Mega Man X CD32X's map_mmx (and Gate of Thunder's
 // map_ssf_got): krikzz's map_ssf (mega-ed-pub, MIT) instantiated UNCHANGED, every output his until the core is on.
 // On: the load port's key 'M92K' (bank 26 + 0x41000, word 0xFF); started: a read of bank 26 + 0x40080 (m92_window.sv).
 // Once started the M92 core (fpga/rtl/m92_cart_top.sv, on its own 40 MHz clock from a PLL) has both PSRAM chips and the

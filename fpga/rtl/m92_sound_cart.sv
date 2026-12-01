@@ -1,8 +1,7 @@
 // R-Type Leo MD-FX: the M92 core's sound board as the cart has it - none. Same ports as MiSTer's rtl/sound.sv.
 // The music is MD+'s and the effects the 32X's, so only the latches stay: the command the main CPU writes (kept for
 // the bench: cmd / cmd_wr; the cart takes it from m92's snd_cmd / snd_wr ports) and the sound CPU's answers as MAME's
-// sound CPU gives them (docs/03): 0x00 once at its start; to each command 0x20, 0x00 and 0x13 in turn. Gun Force II
-// never gets an answer in MAME, so the same model serves it. Written for this port (GPL-2.0-or-later).
+// sound CPU gives them (docs/03): 0x00 once at its start; to each command 0x20, 0x00 and 0x13 in turn. Written for this port (GPL-2.0-or-later).
 module sound(
     input clk_sys, input reset, input [1:0] sample_attn, input paused,
     input latch_wr, input latch_rd, input [7:0] latch_din, output [7:0] latch_dout, output latch_rdy,

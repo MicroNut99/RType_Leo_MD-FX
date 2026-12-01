@@ -1,9 +1,9 @@
 # 19 - V13: the short horizontal lines - the slave no longer reads the cart (29 Nov 2026)
 
-The owner, 29 Nov 12:51 (V12 on the console: Gun Force II 12-48-07 and 12-49-44, R-Type Leo 12-51-34): "can you not see
+The owner, 29 Nov 12:51 (V12 on the console, 12-51-34): "can you not see
 the horizontal lines. They've been there every time now" - "Same problem in R-Type. LOOK AT EVERY FRAME".
 
-## What the frames show (Gun Force II, the still title, each frame against the median of its neighbours)
+## What the frames show (a still title, each frame against the median of its neighbours)
 
 - Short dark dashes, one picture line high, at the picture's left and right ends, 1-3 lines 2 apart, in about one
   frame in two; from frame to frame they move ~100 video lines down the screen. Also in V11's video (02-49-09).
@@ -26,8 +26,8 @@ slave plays past the cache; a voice not fed yet waits. The preload 192 -> 176 KB
 
 ares (console timing, 25 s each, V12 against V13): the sound's level the same second for second, no jump, no trap.
 
-Also in the videos: Gun Force II P29-30 in play (V11: P20), R-Type Leo P29-30 in play, P60 on its title; no click.
+Also in the videos: R-Type Leo P29-30 in play, P60 on its title; no click.
 
 ## The kits (`sd_v13`)
 
-`R-Type_Leo_32X_MD+FX_V13.32X`, `Gunforce2_32X_MD+FX_V13.32X`, the tracks, fit 10b's `mega-pro.rbf`.
+`R-Type_Leo_32X_MD+FX_V13.32X`, the tracks, fit 10b's `mega-pro.rbf`.

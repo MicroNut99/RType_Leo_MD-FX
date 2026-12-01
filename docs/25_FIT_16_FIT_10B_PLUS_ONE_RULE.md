@@ -18,8 +18,8 @@ bat builds it with four seeds (`SEED` 1-4), each with its pin report; the seed w
 
 ## Fit 16 built (the owner's Quartus, 29 Nov ~18:05), four seeds; the pins against fit 10b's (slow model)
 
-The bench on fit 16's exact sources (`tb_cart`, Gun Force II from power-on): 0 tile rows late; the pit screen's 109
-frames equal to MiSTer's core (`tb.cpp`); 596 pictures through the window 0 wrong; 25.7 million ROM answers 0 wrong.
+The bench on fit 16's exact sources (`tb_cart`, from power-on): 0 tile rows late; 596 pictures through the window 0 wrong;
+25.7 million ROM answers 0 wrong.
 
 | Build | A read (address out + 10 + data setup) | WE rises after the next address starts to move (slow / fast) |
 |---|---|---|
@@ -32,4 +32,4 @@ frames equal to MiSTer's core (`tb.cpp`); 596 pictures through the window 0 wron
 | fit 16 seed 4 | 32.1 | 2.1 / 2.0 |
 
 Seed 1 (rbf `95e0ebbf...`, 15,077 logic elements) is the closest to fit 10b: its write the same, its read 1.7 ns slower
-(between fit 10b's and fit 11's). Kits `sd_v13_fit16` in both game folders: V13's program, seed 1's core.
+(between fit 10b's and fit 11's). Kit `sd_v13_fit16`: V13's program, seed 1's core.

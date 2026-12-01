@@ -1,14 +1,13 @@
 # 20 - fit 11 and V14: a PSRAM read is never cut short (29 Nov 2026)
 
-The owner, 29 Nov 13:44-14:00 (V13 on the console, three videos and a marked screenshot): the lines are still there in
-both games, in the same part of the screen (left of the middle, the top two thirds); the stage select leads to a broken
+The owner, 29 Nov 13:44-14:00 (V13 on the console, three videos and a marked screenshot): the lines are still there, in
+the same part of the screen (left of the middle, the top two thirds); the stage select leads to a broken
 level; "all kinds of screen problems and level loading issues"; "is there a problem with the core?" **Yes.**
 
 ## What the videos show
 
-- Lone short horizontal runs of wrong pixels, a picture in three (R-Type Leo 13-46-45, 64-78 s: 140 of 419 pictures;
-  Gun Force II 13-51-04: 26 of 390): x 40-180, lines 20-140 in both games, in both picture kinds (runs and 8 bits) -
-  so made by the core, not by the copy (`tools/m0/video_lines.py`, `t3` / `t4`).
+- Lone short horizontal runs of wrong pixels, a picture in three (R-Type Leo 13-46-45, 64-78 s: 140 of 419 pictures):
+  x 40-180, lines 20-140 - made by the core, not by the copy (`tools/m0/video_lines.py`, `t3` / `t4`).
 - R-Type Leo: after the second demo's high scores the screen stays black (1:44-2:18, `P60 S60`: the core runs).
 - R-Type Leo, the menu's STAGE at AREA 5: the level plays, its background is vertical stripes. The same start in the
   bench (the cart's RTL, `TB_STAGE=4`, new) and in MAME: the background right. So on the console the ROM's data is not
@@ -44,4 +43,4 @@ ares: the sound's level as V13's, no trap.
 ## Fit 11 built (the owner's Quartus, 29 Nov 14:24)
 
 15,051 logic elements (98 %), 424,192 memory bits, timing met (setup +4.103 ns at 40 MHz, hold +0.385 ns), rbf md5
-`833dc05c...` - in both `sd_v14` kits as `mega-pro.rbf` (R-Type Leo V14 `55809aa7...`, Gun Force II V14 `801b82bc...`).
+`833dc05c...` - in the `sd_v14` kit as `mega-pro.rbf` (R-Type Leo V14 `55809aa7...`).

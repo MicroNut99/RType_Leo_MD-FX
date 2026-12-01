@@ -61,5 +61,4 @@ With krikzz's `map_ssf` (Metal Slug's figure: 1,754 logic elements, ~13 M9K): ab
 
 ## Still to do in M1
 
-The long play runs (3,600 frames: the cart's SRAM and GA22 against the core; the whole cart core with its PSRAM), then
-Gun Force II on the same bench. Results in the next notes.
+The long play runs (3,600 frames: the cart's SRAM and GA22 against the core; the whole cart core with its PSRAM). Results in the next notes.
