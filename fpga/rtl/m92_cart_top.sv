@@ -92,7 +92,11 @@ m92 core(
     .dg_cols(dg_cols), .dg_hits(dg_hits), .dg_short(dg_short)
 );
 
+`ifdef M92_GF_MEM
+m92_psram_gf roms(       // (docs/32) Gun Force II's own layout: chip 1 the tiles alone, chip 0 the CPU ROM and the sprites
+`else
 m92_psram roms(
+`endif
     .clk(clk_sys), .reset(~core_rst_n),
     .bg_addr(bg_a), .bg_req(bg_req), .bg_dout(bg_d), .bg_rdy(bg_rdy),
     .sp_addr(sp_a), .sp_req(sp_req), .sp_dout(sp_d), .sp_rdy(sp_rdy),

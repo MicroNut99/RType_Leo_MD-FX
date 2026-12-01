@@ -20,7 +20,7 @@ if [ -n "$CART" ] || [ -n "$CART2" ]; then
   ROMCACHE="$H/../rtl/m92_rom_cache.sv"
   if [ -n "$CART2" ]; then
     TOP=m92_cart_top; TB="$H/tb_cart.cpp"; DEFS="-DCART2"
-    EXTRA="$EXTRA $H/../rtl/m92_psram.sv $H/../rtl/m92_writer.sv $H/../rtl/m92_window.sv $H/../rtl/m92_cart_top.sv"
+    EXTRA="$EXTRA $H/../rtl/m92_psram.sv $H/../rtl/m92_psram_gf.sv $H/../rtl/m92_writer.sv $H/../rtl/m92_window.sv $H/../rtl/m92_cart_top.sv"
   fi
 else
   python3 "$H/../m92_cart_patch.py" --plain "$R/m92.sv" > "$P/m92.sv"
