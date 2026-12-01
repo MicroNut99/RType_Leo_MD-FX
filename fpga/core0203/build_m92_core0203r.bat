@@ -1,7 +1,7 @@
 @echo off
-rem R-Type Leo MD-FX docs/35: core 0x0203 - core 0x0201 with the PSRAM read taken at 200 ns (was 175), and the console's
-rem measure in the window: PSRAM words that were not settled at 175 ns (the status line's T: the tile rows'). Three seeds;
-rem each core and its pin report beside this file. Run one bat at a time.
+rem R-Type Leo MD-FX docs/35: core 0x0203 - core 0x0201 (the same drawing, the same timing) that counts, for the status
+rem line, the PSRAM words that were not settled at 150 ns (taken at 175: T, the tile rows') and the mapper's steals (G).
+rem Three seeds; each core and its pin report beside this file. Run one bat at a time.
 set Q=S:\KoboPort\sega-toolchain-12.1\sega\altera_lite\quartus\bin64
 del /q %~dp0done_core0203r.txt 2>nul
 for %%s in (1 2 3) do (
@@ -14,7 +14,6 @@ for %%s in (1 2 3) do (
   copy /y base_core0200\mega-pro.qsf map_m92_core0203rs%%s\ > nul
   echo set_global_assignment -name VERILOG_MACRO "M92_GAME_BOARD=0">> map_m92_core0203rs%%s\mega-pro.qsf
   echo set_global_assignment -name VERILOG_MACRO "M92_VERSION=515">> map_m92_core0203rs%%s\mega-pro.qsf
-  echo set_global_assignment -name VERILOG_MACRO "M92_PS_LAT=8">> map_m92_core0203rs%%s\mega-pro.qsf
   echo set_global_assignment -name SEED %%s>> map_m92_core0203rs%%s\mega-pro.qsf
   "%Q%\quartus_sh.exe" --flow compile map_m92_core0203rs%%s/mega-pro > %~dp0m92_core0203rs%%s_build.log 2>&1
   copy /y map_m92_core0203rs%%s\output_files\mega-pro.fit.summary %~dp0m92_core0203rs%%s.fit.summary.txt > nul

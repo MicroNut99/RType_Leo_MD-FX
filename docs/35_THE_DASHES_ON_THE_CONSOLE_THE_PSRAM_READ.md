@@ -1,4 +1,4 @@
-# 35 - the dashes: console only; core 0x0203 reads the PSRAM later and measures it (30 Nov 2026)
+# 35 - the dashes: console only; core 0x0203 measures the PSRAM's read on the console (30 Nov 2026)
 
 The owner, 30 Nov 20:19, on core 0x0201's video (19:55): "THERE ARE DASHES" - and 20:49, with two marked pictures: the
 left middle of the picture, the top two thirds; "basically the same spot on the screen in all levels".
@@ -24,15 +24,22 @@ The pattern fits a PSRAM word taken before it settled: a tile row comes back as 
 layer behind shows) on one line. Where the PSRAM is busiest - the tiles of three layers, the sprites of the next line,
 the CPU - is a fixed part of each line, which would put the fault in the same place on every screen. Inferred, not proven.
 
-## 3. Core 0x0203: the read at 200 ns, and the console counts what 175 ns would have read
+## 3. A later PSRAM read does not fit
 
-- `m92_psram.sv`: `PS_LAT` from the kit's macro `M92_PS_LAT` (8 here: 200 ns). Each word is also sampled one clock
-  earlier (175 ns, the old moment); a read whose two samples differ is counted - all reads, and the tile rows' alone - as
-  are the mapper's steals of a chip.
+Tried first in the bench: the word taken at 200 ns (`M92_PS_LAT=8`, one clock more a read). GA23's third layer then waits
+up to 55 clocks for a tile row where it has 48: **483,089 tile rows late in 2,000 frames, 588 of 596 demo frames unlike
+MiSTer's**. The PSRAM has no clock to spare at 40 MHz (the longest wait at 175 ns: 41 of 48). Not built.
+
+## 4. Core 0x0203: core 0x0201, and the console counts how the PSRAM's words settle
+
+- `m92_psram.sv`: each word is also sampled a clock before it is taken (150 ns; taken at 175 as before). A read whose two
+  samples differ is counted - all reads, and the tile rows' alone -, and the mapper's steals of a chip. Nothing else
+  changes: the same drawing, the same timing (bench: the first 120 frames equal to core 0x0201's).
 - The window's registers 10-12 carry the three counts (GA22's column counts are no longer shown).
-- The program **V16**: the status line ends in **`T<n>`** - tile row words a second that were not settled at 175 ns
-  (they were what made a dash before; now they are read right). `G<n>` if the mapper took a chip. SCREEN DIAGS FULL:
-  `N` all reads, `T`, `G`.
+- The program **V16**: the status line ends in **`T<n>`**, tile row words a second that were still changing between 150
+  and 175 ns; `G<n>` if the mapper took a chip. SCREEN DIAGS FULL: `N` all reads, `T`, `G`.
 
-What the console's T says decides the next step: T above 0 - the PSRAM was too slow at 175 ns, and 200 ns is the cure
-(no dashes); T 0 and dashes still there - the PSRAM is not the cause, and the next suspect is measured the same way.
+What T says on the console decides the next step. T well above 0: the PSRAM's words come late on the cart, 175 ns is
+marginal, and the cure is a PSRAM read with more time that still fits the 48 clocks. T 0 with the dashes still there:
+the PSRAM is settled in time and is not the cause, and the next suspect is measured the same way. G above 0: something
+reads the cart while the core runs, and a stolen chip makes tile rows late.

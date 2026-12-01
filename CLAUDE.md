@@ -52,3 +52,9 @@ the picture as runs, the 32X program); this repository's README and `docs/` in n
   write path" was about changes that kept one access a clock). The bench's SRAM is the console's chip (`tb_cart`, writes
   judged at both edges): fit 19's logic dies on it, core 0x0200 passes. Kit `fpga\core0200` on the owner's PC,
   `build_m92_core0200r.bat` (0x0201); built, seed 3 in `sd_v15_core0201`. Open: the console.**
+- **docs/35: the dashes are in core 0x0201's video (matched picture by picture with MiSTer's frames: the sun, lines
+  86-100), and the bench draws that scene equal to MiSTer - console only. A 200 ns PSRAM read does not fit (483 k tile
+  rows late). Core 0x0203 (`fpga\core0203`, `build_m92_core0203r.bat`) = 0x0201 + counts of PSRAM words unsettled at
+  150 ns and of steals in registers 10-12; program V16 (kit `sd_v16_core0203`, its rbf after the build) shows T / G.
+  To find a fault in a console video: match each picture with the bench's frames (`dm_ref`), never look for a frame
+  unlike its neighbours - the 32X shows a picture two frames.**

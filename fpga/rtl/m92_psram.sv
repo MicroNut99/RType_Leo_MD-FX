@@ -41,7 +41,8 @@ module m92_psram #(
 
     // (docs/35) the console's measure: reads whose word one clock before the taking differed from the word taken (all /
     // the tile rows'), and the mapper's steals - 16 bits each, wrapping, for the window's registers 10-12
-    output reg [15:0] mm_all, output reg [15:0] mm_bg, output reg [15:0] steal_n,
+    output reg [15:0] mm_all /*verilator public*/, output reg [15:0] mm_bg /*verilator public*/,
+    output reg [15:0] steal_n /*verilator public*/,
     output reg [31:0] st_wait [3] /*verilator public*/,   // clocks from request to ready, summed (bg, sprite, cpu)
     output reg [15:0] st_wmax [3] /*verilator public*/,
     output reg [31:0] st_n [3] /*verilator public*/

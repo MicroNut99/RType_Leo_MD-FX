@@ -403,6 +403,7 @@ int main(int argc, char** argv) {
       fprintf(stderr, "sram: the CPU held %u clocks (%.2f %%), GA21 held %u, the writer's word waited %u clocks\n", S.st_hold[0], 100.0 * S.st_hold[0] / (double)clk, S.st_hold[1], S.st_wfull); }
     const char* cn[3] = {"tiles", "sprites", "cpu"};
     for (int i = 0; i < 3; i++) fprintf(stderr, "psram %-7s %10u reads (%7.0f a frame), %.1f clocks on average, %u at most\n", cn[i], P.st_n[i], P.st_n[i] / (double)(frame ? frame : 1), P.st_n[i] ? P.st_wait[i] / (double)P.st_n[i] : 0.0, P.st_wmax[i]);
+    fprintf(stderr, "psram: words unsettled a clock before they were taken %u (tile rows %u), the mapper's steals %u (16 bits each)\n", (unsigned)P.mm_all, (unsigned)P.mm_bg, (unsigned)P.steal_n);
     fprintf(stderr, "sprites (GA22): %u columns drawn (%u from the column cache), %u dropped at a line's end, %u lines cut short, the longest fetch %u clocks\n", G.st_cols, G.st_hits, G.st_drop, G.st_short, G.st_wmax);
     { long n = 0; for (int i = 0; i < 64; i++) n += pv_hist[i];
       fprintf(stderr, "window picture reads %ld: clocks (40 MHz) from the read's start until the word is in the window:", n);
