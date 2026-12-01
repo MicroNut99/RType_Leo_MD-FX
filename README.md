@@ -41,6 +41,7 @@ The M92 core lives here (`fpga/`) and is shared with [GunForce 2 32X CD-FX](http
 | [docs/29](docs/29_FIT_18_A_CORE_FOR_EACH_GAME.md), 29 Nov 2026 | Fit 18: a core for each game - fit 10b exactly, the board byte fixed (R-Type Leo 0x00 / Gun Force II 0x06), versions 0x0111 / 0x0112 | bench: every frame equal to fit 10b's, both games; the fit: owner's Quartus |
 | [docs/30](docs/30_FIT_19_THE_DASHES_ARE_LATE_TILE_ROWS.md), 30 Nov 2026 | The dashes in the owner's outline reproduced: fit 10b's logic against MiSTer's core in R-Type Leo's demo, 325 of 413 frames differ (late tile rows); with the tile-row rule 0. Fit 19 = the per-game cores + the rule, the SRAM path fit 10b's | bench equal to MiSTer; the fit: owner's Quartus |
 | [docs/31](docs/31_RTYPE_LEO_STATE.md), 30 Nov 2026 | R-Type Leo's state: kit `sd_v15_fit19r` (V15 + fit 19r seed 1, CORE 0121) boots, RAM test OK, the dashes gone on the console; both causes of the lines; what must not change; open: Area 5 / stage 4 from the stage select | console: 30 Nov 16:00 |
+| [docs/32](docs/32_GF2_OWN_MEMORY_LAYOUT_MEASURED.md), 30 Nov 2026 | Gun Force II's own memory layout (tiles alone in one chip) built and measured: tile rows late in every frame (a row needs both chips); not shipped - fit 19's shared layout + rule stays | bench |
 
 You need your own `rtypeleo` ROM set. None of it is in this repository.
 Work folder: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX`. Read [CLAUDE.md](CLAUDE.md) first.
