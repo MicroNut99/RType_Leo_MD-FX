@@ -424,9 +424,13 @@ static const struct cheat cheats[] = {
 static const char *const diff_name[4] = { "NORMAL", "EASY", "HARD", "VERY EASY" };
 static int status = M92_STATUS, opt_lives, opt_diff, opt_nocont, opt_demo, cheat_on[N_CHEAT], credits_page;
 static uint16_t dip_sent;
+static int hs_state;                                                /* (below: 1 once the game's table is there) */
 static void cheats_poke(void)                                       /* (every blank: pri_vbi_handler) */
 {
-    if (!fit8) return;
+    /* (V19, docs/41) not before the game has done its RAM test: hs_state is 1 once the high-score table has been seen
+       not ready since the core's start or reset and then ready. Saved cheats were poked from the first blank - into the
+       RAM the game was testing: WORK RAM BYTE / WORD CHECK NG, the game stopped (and a RESTART with them on the same) */
+    if (!fit8 || hs_state == 0) return;
     if (opt_stage && peek(STAGE_ADDR) == STAGE_FIRST) poke(STAGE_ADDR, (uint8_t)(STAGE_FIRST + opt_stage));
     for (int c = 0; c < N_CHEAT; c++) if (cheat_on[c])
         for (int k = 0; k < 3; k++) {
