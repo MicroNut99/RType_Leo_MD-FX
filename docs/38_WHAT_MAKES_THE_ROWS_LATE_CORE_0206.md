@@ -12,8 +12,10 @@ it persists across all levels. same thing."
 | Area 3 | 294 | 25 |
 | Area 4 | 273 | 2 |
 | **areas 1-4** | **713** | **42** |
+| Areas 5-6 (MiSTer's frames 10,600-17,700 since 2 Dec, `M92_SND_DELAY`) | 218 | the 0x0205 video ends in area 5's start: 0 in its 101 pictures |
 
-The ones left are in the same place: x 60-180, lines 10-100. Two tiles ahead cut them by 94 %; it did not remove what
+The ones left are in the same place: x 60-180, lines 10-100 (areas 5-6 with core 0x0204: x 47-159, lines 6-169, half of
+them above line 42). Two tiles ahead cut them by 94 %; it did not remove what
 makes a row late.
 
 ## 2. What makes a row late
