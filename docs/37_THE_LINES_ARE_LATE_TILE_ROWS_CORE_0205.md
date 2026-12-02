@@ -70,3 +70,13 @@ equals it 8 pixels to the left.
 
 All of them in one place on the screen: x 60-180, lines 10-100 - the owner's "same area in every level". Areas 5-6
 (after the old hang) wait for MiSTer's frames past frame 10,700 (`bref7`, `M92_SND_DELAY`, running).
+
+### Core 0x0205 built (1 Dec 22:45-22:56): three seeds, 14,679-14,705 logic elements (95 %), 6,098 registers (+312: the slots)
+
+| seed | setup slack | SRAM address out max / min | WE (fall) max / min | write: before WE / after WE | read of 50 ns |
+|---|---|---|---|---|---|
+| **1** | **+3.77** | 14.0 / 5.6 | 12.0 / 10.2 | 8.7 / 6.1 ns | 32.7 ns |
+| 2 | +1.60 | 17.8 / 7.0 | 13.0 / 11.2 | 5.9 / 6.5 ns | 36.6 ns |
+| 3 | +3.23 | 12.8 / 5.3 | 8.4 / 6.6 | 6.3 / 9.4 ns | 30.4 ns |
+
+Seed 1 in kit **`sd_v17_core0205`** (rbf `eb6e1825...`, CORE 0205, program V17).
