@@ -126,7 +126,21 @@ m92_window window(
     .snd_cmd(snd_cmd), .snd_wr(snd_wr & ~snd_p),
     .base0(B0), .base1(B1), .base2(B2),
     .c_addr(c_addr), .c_req(c_req), .c_data(c_data), .c_ack(c_ack),
-    .dg_cols(ps_mm_all), .dg_hits(ps_mm_bg), .dg_short(ps_steal_n)
+`ifdef M92_STEALREC_OFF
+    .dg_cols(ps_mm_all), .dg_hits(ps_mm_bg), .dg_short(ps_steal_n),
+    .dg13(16'd0), .dg14(16'd0), .dg15(16'd0)
+`else
+    // (core 0x0207, docs/39) registers 10, 11: steals of chip 0 / 1; 12: words they interrupted (G); 13: steals of 3
+    // clocks or less; 14, 15: the last longer one's address, chip and length (m92_stealrec.sv)
+    .dg_cols(sr_n0), .dg_hits(sr_n1), .dg_short(ps_steal_n),
+    .dg13(sr_short), .dg14(sr_hi), .dg15(sr_lo)
+`endif
+);
+
+wire [15:0] sr_n0, sr_n1, sr_short, sr_hi, sr_lo;
+m92_stealrec stealrec(
+    .clk(clk_sys), .reset(~core_rst_n), .steal(ps_steal), .bus_addr(bus_addr),
+    .n0(sr_n0), .n1(sr_n1), .n_short(sr_short), .last_hi(sr_hi), .last_lo(sr_lo)
 );
 
 endmodule

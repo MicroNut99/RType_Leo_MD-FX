@@ -13,7 +13,7 @@ cp $C/rtl/nec_core/*.sv $C/rtl/nec_core/*.svh $C/rtl/nec_core/v33.qip $L/nec_cor
 cp $C/LICENSE $L/LICENSE-Arcade-IremM92_MiSTer-GPL2.txt
 python3 $R/m92_cart_patch.py $C/rtl/m92.sv > $L/m92.sv
 python3 $R/ga22_cart_patch.py $C/rtl/ga22.sv ${GA22_FLAGS:-} > $L/ga22.sv   # (GA22_FLAGS=--nocache: fit 10 without the column cache)
-cp $R/rtl/m92_sram2.sv $R/rtl/m92_psram.sv $R/rtl/m92_writer.sv $R/rtl/m92_window.sv $R/rtl/m92_sound_cart.sv $R/rtl/m92_cart_top.sv $R/rtl/m92_rom_cache.sv $L/
+cp $R/rtl/m92_sram2.sv $R/rtl/m92_psram.sv $R/rtl/m92_writer.sv $R/rtl/m92_window.sv $R/rtl/m92_stealrec.sv $R/rtl/m92_sound_cart.sv $R/rtl/m92_cart_top.sv $R/rtl/m92_rom_cache.sv $L/
 cp $X/dpramv_ext.sv $X/objram.sv $X/eeprom_stub.sv $X/cheat_stub.sv $L/
 cp $R/mapper/map_m92/hub.sv $R/mapper/map_m92/map_m92.sv $F/mapper/map_m92/
 cp $K/fpga/fpga_pro/map_ssf/mega-pro.qpf $K/fpga/fpga_pro/map_ssf/topcfg.sv $P/
@@ -25,7 +25,7 @@ cp $K/LICENSE $F/LICENSE-mega-ed-pub-MIT.txt
   echo "# R-Type Leo MD-FX docs/06: map_m92 in map_ssf's place, MiSTer's M92 core (lib_m92) beside it"
   echo "set_global_assignment -name SYSTEMVERILOG_FILE ../../mapper/map_m92/hub.sv"
   echo "set_global_assignment -name SYSTEMVERILOG_FILE ../../mapper/map_m92/map_m92.sv"
-  for f in m92_pkg.sv pal.sv jtframe_frac_cen.v m92_pic.sv ga21.sv ga22_linebuffer.sv ga23.sv ga23_sdram.sv ga23_shifter.sv ga23_layer.sv palram.sv m92_rom_cache.sv m92.sv ga22.sv m92_sram2.sv m92_psram.sv m92_writer.sv m92_window.sv m92_sound_cart.sv m92_cart_top.sv dpramv_ext.sv objram.sv eeprom_stub.sv cheat_stub.sv; do
+  for f in m92_pkg.sv pal.sv jtframe_frac_cen.v m92_pic.sv ga21.sv ga22_linebuffer.sv ga23.sv ga23_sdram.sv ga23_shifter.sv ga23_layer.sv palram.sv m92_rom_cache.sv m92.sv ga22.sv m92_sram2.sv m92_psram.sv m92_writer.sv m92_window.sv m92_stealrec.sv m92_sound_cart.sv m92_cart_top.sv dpramv_ext.sv objram.sv eeprom_stub.sv cheat_stub.sv; do
     echo "set_global_assignment -name SYSTEMVERILOG_FILE ../../mapper/lib_m92/$f"; done
   echo "set_global_assignment -name QIP_FILE ../../mapper/lib_m92/nec_core/v33.qip"
   echo "set_global_assignment -name SDC_FILE m92.sdc"

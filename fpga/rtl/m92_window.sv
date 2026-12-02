@@ -74,7 +74,8 @@ module m92_window (
     output reg c_req,
     input [15:0] c_data,
     input c_ack,
-    input [15:0] dg_cols, input [15:0] dg_hits, input [15:0] dg_short   // (fit 10) GA22's counts
+    input [15:0] dg_cols, input [15:0] dg_hits, input [15:0] dg_short,  // (fit 10) GA22's counts (core 0x0203 on: m92_cart_top's)
+    input [15:0] dg13, input [15:0] dg14, input [15:0] dg15            // (core 0x0207, docs/39) the steals' record
 );
 
 wire w26 = bus_ce && bus_addr[23:19] == 5'd26;
@@ -224,6 +225,9 @@ always_ff @(posedge clk) begin
         4'd10: map_do <= dg_cols;     // (fit 10, docs/11) GA22: sprite columns drawn (16 bits, wrapping)
         4'd11: map_do <= dg_hits;     //   of them from its column cache
         4'd12: map_do <= dg_short;    //   lines that ended before all their columns were drawn
+        4'd13: map_do <= dg13;        // (core 0x0207) m92_stealrec.sv
+        4'd14: map_do <= dg14;
+        4'd15: map_do <= dg15;
         default: map_do <= 16'd0;
         endcase
     end else if (snd_zone) map_do <= slog_q;

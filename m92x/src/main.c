@@ -725,8 +725,14 @@ int main(void)
     /* (docs/35) core 0x0203 on: registers 10-12 are the PSRAM's measure - words that were not settled a clock before
        they were taken (all reads / the tile rows'), the mapper's steals of a chip */
     const int psm = ver >= 0x0203 && ver < 0x0300;
+    /* (docs/39) core 0x0207 on: registers 10, 11 the mapper's steals of chip 0 / 1, 13 those of 3 clocks or less, 14-15 the
+       last longer one (its cart address, chip, length) - the second status line shows them, so SCREEN DIAGS goes to FULL */
+    const int srec = ver >= 0x0207 && ver < 0x0300;
+    if (srec && status == 1) status = 2;
+    uint16_t sr_last = 0; uint32_t sr_acc = 0, sr_show = 0, sr_hi = 0, sr_lo = 0;
     uint16_t dg_last[3] = { 0, 0, 0 }; uint32_t dg_acc[3] = { 0, 0, 0 }, dg_show[3] = { 0, 0, 0 };
     if (fitn >= 10) for (int k = 0; k < 3; k++) dg_last[k] = M_R(R_DG(k));
+    if (srec) sr_last = M_R(R_DG(3));
     uint32_t copy_sum = 0, copy_words = 0, copy_sum_s = 0, ns_word = 0, held_s[3] = { 0, 0, 0 }, slow_s = 0;
     while (1) {
         uint16_t ff, fr;
@@ -789,6 +795,7 @@ int main(void)
         copy_now = w_copy - w_lock;
         copy_sum += copy_now; copy_words += (uint32_t)(np + n16) << 3;
         if (fitn >= 10) for (int k = 0; k < 3; k++) { const uint16_t v = M_R(R_DG(k)); dg_acc[k] += (uint16_t)(v - dg_last[k]); dg_last[k] = v; }
+        if (srec) { const uint16_t v = M_R(R_DG(3)); sr_acc += (uint16_t)(v - sr_last); sr_last = v; }
         t_dg = WDT_N - w_copy; dg_sum += t_dg;
         if (copy_now > copy_max_s) copy_max_s = copy_now;
         pre_max += t_pre; post_max += t_post; copy_tot += copy_now;
@@ -802,6 +809,7 @@ int main(void)
             ns_word = copy_words ? (uint32_t)((uint64_t)copy_sum * 356000u / copy_words) : 0;
             copy_sum_s = copy_sum; copy_sum = 0; copy_words = 0;
             for (int k = 0; k < 3; k++) { held_s[k] = held[k]; held[k] = 0; dg_show[k] = dg_acc[k]; dg_acc[k] = 0; }
+            if (srec) { sr_show = sr_acc; sr_acc = 0; sr_hi = M_R(R_DG(4)); sr_lo = M_R(R_DG(5)); }
             { const uint32_t q = shown_s ? shown_s : 1; dg_show_ms = dg_sum * 356 / 1000 / q; rle_show_ms = rle_sum * 356 / 1000 / q; } dg_sum = rle_sum = 0; rt_made_s = rt_made; rt_made = 0;
             /* SMOOTH AUTO: two blanks a picture while a copy took longer than a blank's 16.7 ms (some held 2, some 1: the
                motion jerks); one again after two seconds with every copy under 14 ms */
@@ -833,8 +841,16 @@ int main(void)
                registers' reads, the status runs (ms a picture), R the times a second the runs were made again; G the steals */
             if (psm) { p = strs(p, " Q"); p = decs(p, dg_show_ms); p = strs(p, "+"); p = decs(p, rle_show_ms); p = strs(p, " R"); p = decs(p, rt_made_s); if (dg_show[2]) { p = strs(p, " G"); p = decs(p, dg_show[2]); } }
             if (status == 2) {                                      /* (docs/12) the second line */
-                char *q = strs(b2, "FIT"); q = decs(q, (uint32_t)fitn);
-                if (psm) {
+                char *q = b2;
+                if (srec) {                                     /* (docs/39) A steals chip 0/1, Y of them short, L the last longer one's
+                                                                   cart address, K its chip, N its clocks (a second's counts) */
+                    q = strs(q, "A"); q = decs(q, dg_show[0]); q = strs(q, "/"); q = decs(q, dg_show[1]);
+                    q = strs(q, " Y"); q = decs(q, sr_show);
+                    q = strs(q, " L"); q = hexs(q, sr_hi << 8 | (sr_lo >> 8 & 0xFE), 6);
+                    q = strs(q, " K"); q = decs(q, sr_lo >> 8 & 1); q = strs(q, " N"); q = decs(q, sr_lo & 0xFF);
+                    q = strs(q, " G"); q = decs(q, dg_show[2]);
+                } else q = strs(q, "FIT"), q = decs(q, (uint32_t)fitn);
+                if (srec) {} else if (psm) {
                     q = strs(q, " N"); q = decs(q, dg_show[0]);
                     q = strs(q, " T"); q = decs(q, dg_show[1]);
                     q = strs(q, " G"); q = decs(q, dg_show[2]);

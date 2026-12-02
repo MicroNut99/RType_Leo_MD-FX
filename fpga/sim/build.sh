@@ -26,7 +26,7 @@ if [ -n "$CART" ] || [ -n "$CART2" ]; then
       python3 "$H/../ga23_cart_patch.py" sdram "$R/ga23_sdram.sv" > "$P/ga23_sdram.sv"
       GA23L="$P/ga23_layer.sv"; GA23S="$P/ga23_sdram.sv"
     fi
-    EXTRA="$EXTRA $H/../rtl/m92_psram.sv $H/../rtl/m92_writer.sv $H/../rtl/m92_window.sv $H/../rtl/m92_cart_top.sv"
+    EXTRA="$EXTRA $H/../rtl/m92_psram.sv $H/../rtl/m92_writer.sv $H/../rtl/m92_window.sv $H/../rtl/m92_stealrec.sv $H/../rtl/m92_cart_top.sv"
   fi
 else
   python3 "$H/../m92_cart_patch.py" --plain "$R/m92.sv" > "$P/m92.sv"
