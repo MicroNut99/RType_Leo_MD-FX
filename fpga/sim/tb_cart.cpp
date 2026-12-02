@@ -86,6 +86,10 @@ int main(int argc, char** argv) {
     std::vector<uint16_t> cur(320 * 240);
     // the console's state: 0 idle, 1 reading the registers, 2 locked, reading a picture
     int steal_n = getenv("TB_STEAL") ? atoi(getenv("TB_STEAL")) : 0; int stl_left[2] = {0, 0}; long n_steal = 0;
+    // (docs/38) TB_MAPSTEAL=1: a console read of bank 26 outside the window's zones (the lock, the pad, the poke port...)
+    // is krikzz's mapper's read of PSRAM chip 1 as on the cart (map_m92.sv sys1 = rom1.oe & !ours): the chip is taken
+    // for as long as the read lasts
+    bool mapsteal = getenv("TB_MAPSTEAL") != nullptr; int rnd_steal = 0, map_steal = 0; long n_mapsteal = 0, mst_clk = 0; std::map<int, long> late_y, mst_y;
     uint32_t q_bg = 0, q_sp = 0, q_cpu = 0; long n_chk = 0, n_badrom = 0;
     int c_front_locked = 0; long fixed_pics = 0, packed_pics = 0;
     int cs = 0; int c_front = -1, c_frame = 0, c_n = 0; std::vector<uint16_t> c_buf; long checked = 0, bad_pics = 0, bad_px = 0, cut_pics = 0; int last_checked = -1;
@@ -167,10 +171,19 @@ int main(int argc, char** argv) {
         // its own address on the pins, garbage for the core
         if (steal_n) {
             for (int c = 0; c < 2; c++) {
-                if (stl_left[c]) { if (--stl_left[c] == 0) t->ps_steal &= ~(1 << c); }
-                else if ((rand() % steal_n) == 0) { stl_left[c] = 12 + rand() % 29; t->ps_steal |= 1 << c; n_steal++; }
+                if (stl_left[c]) { if (--stl_left[c] == 0) rnd_steal &= ~(1 << c); }
+                else if ((rand() % steal_n) == 0) { stl_left[c] = 12 + rand() % 29; rnd_steal |= 1 << c; n_steal++; }
             }
         }
+        if (mapsteal) {
+            int ms = 0; uint32_t a = t->bus_addr; uint32_t bk = a >> 19;
+            bool ours = t->ours;   // (the window's own decode, m92_window.sv)
+            if (t->bus_ce && t->bus_oe && !ours && bk != 31 && t->on) ms = bk >= 16 ? 2 : 1;
+            if (ms && !map_steal) { n_mapsteal++; mst_y[y / 8 * 8]++; }
+            if (ms) mst_clk++;
+            map_steal = ms;
+        }
+        t->ps_steal = rnd_steal | map_steal;
         // PSRAM
         for (int c = 0; c < 2; c++) {
             uint32_t a = (c ? t->ps1_addr : t->ps0_addr) & 0x7ffffe;
@@ -205,7 +218,7 @@ int main(int argc, char** argv) {
                  rd[3] = {(bool)S.ga23__DOT__sdram__DOT__rdy_a, (bool)S.ga23__DOT__sdram__DOT__rdy_b, (bool)S.ga23__DOT__sdram__DOT__rdy_c};
             for (int k = 0; k < 3; k++) {
                 if (rd[k] && t_out[k] >= 0) { long l = clk - t_out[k]; if (l > lat_max[k]) lat_max[k] = l; if (l < 64) lat_h[k][l]++; else lat_h[k][63]++; t_out[k] = -1; }
-                if (rq[k] && !rq_d[k]) { if (t_out[k] >= 0) { n_late[k]++; late_f[frame]++; } t_out[k] = clk; }
+                if (rq[k] && !rq_d[k]) { if (t_out[k] >= 0) { n_late[k]++; late_f[frame]++; late_y[y / 8 * 8]++; } t_out[k] = clk; }
                 rq_d[k] = rq[k];
             }
         }
@@ -401,6 +414,8 @@ int main(int argc, char** argv) {
     const char* pn[3] = {"CPU", "VRAM", "BUF"};
     { fprintf(stderr, "sram write violations (WE without a stable address around it, or with OE on): %ld; frames:", sram_viol); int n = 0; for (auto& p : sram_viol_f) if (n++ < 40) fprintf(stderr, " %d:%ld", p.first, p.second); fprintf(stderr, "\n"); }
     for (int k = 0; k < 3; k++) { fprintf(stderr, "ga23 layer %d: rows late %ld, the longest wait %ld clocks; waits:", k, n_late[k], lat_max[k]); for (int l = 0; l < 64; l++) if (lat_h[k][l]) fprintf(stderr, " %d:%ld", l, lat_h[k][l]); fprintf(stderr, "\n"); }
+    if (mapsteal) { fprintf(stderr, "mapper steals (console reads outside the window's zones) %ld, %ld clocks; by line:", n_mapsteal, mst_clk); for (auto& p : mst_y) fprintf(stderr, " %d:%ld", p.first, p.second); fprintf(stderr, "\n"); }
+    { fprintf(stderr, "ga23 late rows by line:"); for (auto& p : late_y) fprintf(stderr, " %d:%ld", p.first, p.second); fprintf(stderr, "\n"); }
     { fprintf(stderr, "ga23 frames with late rows:"); int n = 0; for (auto& p : late_f) { if (n++ < 200) fprintf(stderr, " %d:%ld", p.first, p.second); } fprintf(stderr, " (%d frames)\n", n); }
     { const char* sn[5] = {"cpu", "vram", "buf", "writer", "console"}; for (int i = 0; i < 5; i++) fprintf(stderr, "sram %-7s %10u accesses (%7.0f a frame)\n", sn[i], S.st_n[i], S.st_n[i] / (double)(frame ? frame : 1));
       fprintf(stderr, "sram: the write FIFO's most words %d, clocks not empty %ld, the CPU held by a full FIFO %ld half-clocks\n", g_fmax, g_fbusy, g_ffull);

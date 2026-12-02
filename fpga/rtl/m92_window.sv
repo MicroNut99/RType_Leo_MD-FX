@@ -81,7 +81,16 @@ wire w26 = bus_ce && bus_addr[23:19] == 5'd26;
 wire pic_zone = w26 && bus_addr[18] == 1'b0;
 wire reg_zone = w26 && bus_addr[18:8] == 11'h400;
 wire snd_zone = w26 && bus_addr[18:10] == 9'h138;
+// (core 0x0206, docs/38) all of bank 26 is the window's: a read anywhere in it never reaches krikzz's PSRAM. Before, a read
+// outside the three zones - the lock (+ 0x40100), the pads (+ 0x60000 / 0x70000), the poke port, pause / run / reset -
+// was the mapper's read of PSRAM chip 1 (map_m92.sv: sys1 = rom1.oe & !ours) and took the chip from the core for as long
+// as the SH2's read lasted; the lock comes once a picture just after the core's frame - the tile rows late in lines 10-100.
+// Nothing reads the PSRAM through bank 26 (the core's data in chip 1 ends in bank 22).
+`ifdef M92_WINDOW_ZONES_ONLY
 assign ours = armed && (pic_zone || reg_zone || snd_zone);
+`else
+assign ours = armed && w26;
+`endif
 
 // ---- reads that do something: the address the same three samples running, CE and OE down
 reg [23:1] ra1, ra2, ra3; reg rd1, rd2, rd3, rd_taken;
