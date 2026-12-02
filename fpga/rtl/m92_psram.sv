@@ -85,11 +85,17 @@ reg [15:0] last_w [2];
 // the next job of chip c: the first channel (bg, sprite, cpu) with a word left in it that is not being read - but the
 // CPU first once its request has waited CPU_WAIT clocks (in sprite-heavy lines the tiles and sprites would keep it
 // out for a whole line: the bench saw 2,495 clocks)
+`ifdef M92_BG_DELAY
+// (docs/37, the bench only) a tile row is not started before it has waited M92_BG_DELAY clocks: rows made late on purpose
+`define BG_OK (r_a[0][7:4] != 4'd0 || r_t[0] >= 16'd`M92_BG_DELAY)   // one row in 16 (its address), late on purpose
+`else
+`define BG_OK 1'b1
+`endif
 function [2:0] next_job(input int c);       // {valid, channel}
     begin
         next_job = 3'b000;
         for (int k = 2; k >= 0; k--) begin
-            if (r_v[k] && (c == 0 ? r_done0[k] : r_done1[k]) + ((c_busy[c] && c_ch[c] == k) ? 2'd1 : 2'd0) < r_need[k])
+            if (r_v[k] && (k != 0 || `BG_OK) && (c == 0 ? r_done0[k] : r_done1[k]) + ((c_busy[c] && c_ch[c] == k) ? 2'd1 : 2'd0) < r_need[k])
                 next_job = {1'b1, k[1:0]};
         end
         // (fit 16, docs/23-25) ...but never ahead of a tile row: GA23's three layers ask for their rows one after another and

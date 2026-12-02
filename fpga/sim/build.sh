@@ -20,6 +20,12 @@ if [ -n "$CART" ] || [ -n "$CART2" ]; then
   ROMCACHE="$H/../rtl/m92_rom_cache.sv"
   if [ -n "$CART2" ]; then
     TOP=m92_cart_top; TB="$H/tb_cart.cpp"; DEFS="-DCART2"
+    # (docs/37) GA23's tile rows asked for two tiles ahead (NO_GA23_AHEAD=1: MiSTer's)
+    if [ -z "$NO_GA23_AHEAD" ]; then
+      python3 "$H/../ga23_cart_patch.py" layer "$R/ga23_layer.sv" > "$P/ga23_layer.sv"
+      python3 "$H/../ga23_cart_patch.py" sdram "$R/ga23_sdram.sv" > "$P/ga23_sdram.sv"
+      GA23L="$P/ga23_layer.sv"; GA23S="$P/ga23_sdram.sv"
+    fi
     EXTRA="$EXTRA $H/../rtl/m92_psram.sv $H/../rtl/m92_writer.sv $H/../rtl/m92_window.sv $H/../rtl/m92_cart_top.sv"
   fi
 else
@@ -32,7 +38,7 @@ verilator --cc --exe --build -j 2 -O3 --x-assign fast --x-initial fast --noasser
   "$R/m92_pkg.sv" "$R/nec_core/types.sv" "$R/nec_core/alu.sv" "$R/nec_core/nec_divider.sv" "$R/nec_core/bus_control_unit.sv" \
   "$R/nec_core/nec_decode.sv" "$R/nec_core/v33.sv" \
   "$P/m92.sv" "${ROMCACHE:-$R/rom_cache.sv}" "$R/pal.sv" "$R/m92_pic.sv" "$R/jtframe_frac_cen.v" \
-  "$R/ga21.sv" "$GA22" "$R/ga22_linebuffer.sv" "$R/ga23.sv" "$R/ga23_sdram.sv" "$R/ga23_shifter.sv" "$R/ga23_layer.sv" \
+  "$R/ga21.sv" "$GA22" "$R/ga22_linebuffer.sv" "$R/ga23.sv" "${GA23S:-$R/ga23_sdram.sv}" "$R/ga23_shifter.sv" "${GA23L:-$R/ga23_layer.sv}" \
   "$R/palram.sv" \
   "$H/sim_rams.sv" "$H/stubs.sv" "$H/../rtl/m92_sound_cart.sv" $EXTRA "$TB" -CFLAGS "$DEFS" -o tb
 find "$B" -maxdepth 1 \( -name "*.o" -o -name "*.gch" -o -name "*.a" \) -delete   # the container's disk is small
