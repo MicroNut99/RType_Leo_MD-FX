@@ -60,3 +60,14 @@ seeds), program V17 unchanged.
 Left on the cart, in play only: the effects not copied to SDRAM (4 % of the sends, docs/08) are read from banks 9-14 by
 the master (chip 0) between two copies. The demos play none (`E0`). If dashes show in play while such an effect sounds,
 those reads go into the core's blank next.
+
+### Core 0x0206 built (2 Dec 00:55-01:09): three seeds, 14,661-14,723 logic elements (95-96 %), 6,098 registers
+
+| seed | setup slack | SRAM address out max / min | WE (fall) max / min | write: before WE / after WE | read of 50 ns |
+|---|---|---|---|---|---|
+| **1** | **+1.62** | 11.8 / 5.6 | 8.2 / 6.3 | 7.0 / 9.9 ns | 30.3 ns |
+| 2 | +3.43 | 15.7 / 6.0 | 9.3 / 7.7 | 4.5 / 9.2 ns | 36.7 ns |
+| 3 | **-2.66 (fails)** | 14.3 / 6.1 | 9.5 / 7.9 | 6.6 / 9.3 ns | 34.0 ns |
+
+Seed 1 in kit **`sd_v17_core0206`** (rbf `cc66362d...`, CORE 0206, program V17): both write margins 7 ns or more, the
+shortest read. (PSRAM address out 15.9 / 16.6 ns, against a 175 ns read.)
