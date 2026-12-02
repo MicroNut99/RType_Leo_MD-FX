@@ -51,6 +51,40 @@ static uint32_t fx_step = 0x800;
 static int8_t ring[VOICES][RING] __attribute__((aligned(16)));
 static uint32_t s_fed[VOICES], m_src[VOICES];
 #define IN_CART(d)  (((uint32_t)(d) >> 24) == 0x02)
+/* (V20, docs/42) core 0x0209 on: the cart's effects through the core's window - never through krikzz's mapper. Core
+   0x0208 gives a mapper's read of the PSRAM its pins 75 ns later than before (the console's 180,000 short pulses a second
+   ignored, docs/40); an SH2's read of the cart lasts 7 clocks of 40 MHz and took its word before it was there: on the
+   console every effect not in SDRAM was noise. The core fetches 512 words of chip 0 into a buffer at bank 26 + 0x48000
+   (asked for by reading + 0x44000 + (lo << 1), then + 0x46000 + (hi << 1): the cart's word address {hi, lo}; register 16
+   at + 0x40020 bit 0 busy), read here past the cache. */
+int sfx_fxbuf;                                                              /* (main.c: the core's version) */
+#define FXW         0x22300000u                                             /* (the window past the cache) */
+static uint32_t fxb_base = 0xFFFFFFFFu;                                     /* the cart byte address of the buffer's word 0 */
+uint32_t sfx_fills, sfx_fill_lost;
+static uint32_t cart_of(const int8_t *d)                                   /* the SH2 address in windows 1-5 / 7 -> the cart's */
+{
+    const uint32_t p = (uint32_t)d, w = (p >> 19) & 7;
+    return 0x480000u + (((w == 7 ? 5u : w - 1u)) << 19) + (p & 0x7FFFFu);
+}
+static int fx_byte(uint32_t a)                                              /* the cart's byte a, or -1 */
+{
+    if (a - fxb_base >= 1024u) {
+        const uint32_t w = a >> 1;
+        fxb_base = 0xFFFFFFFFu;
+        (void)*(volatile uint16_t *)(FXW + 0x44000u + ((w & 0xFFFu) << 1));
+        (void)*(volatile uint16_t *)(FXW + 0x46000u + (((w >> 12) & 0x3FFu) << 1));
+        int seen = 0;                                                        /* (busy seen once: the fill was taken) */
+        for (uint32_t n = 0; ; n++) {
+            const int busy = *(volatile uint16_t *)(FXW + 0x40020u) & 1;
+            if (busy) seen = 1; else if (seen) break;
+            if ((!seen && n > 200u) || n > 20000u) { sfx_fill_lost++; return -1; }
+        }
+        fxb_base = w << 1; sfx_fills++;
+    }
+    const uint32_t o = a - fxb_base;
+    const uint16_t v = *(volatile uint16_t *)(FXW + 0x48000u + (o & ~1u));
+    return (int)(int8_t)((o & 1) ? (v & 0xFF) : (v >> 8));
+}
 static void feed_one(int k, const int8_t *d, uint32_t len, uint32_t loop1, uint32_t pos, int most)
 {
     uint32_t fed = *UNC(&s_fed[k]);
@@ -60,6 +94,10 @@ static void feed_one(int k, const int8_t *d, uint32_t len, uint32_t loop1, uint3
     while (want > 0) {
         if (m_src[k] >= len) { if (!loop1 || loop1 - 1 >= len) break; m_src[k] = loop1 - 1; }
         uint32_t n = len - m_src[k]; if (n > (uint32_t)want) n = (uint32_t)want;
+        if (sfx_fxbuf) {
+            const uint32_t a0 = cart_of(d) + m_src[k];
+            for (uint32_t i = 0; i < n; i++) { const int b = fx_byte(a0 + i); r[(fed + i) & (RING - 1)] = (int8_t)(b < 0 ? 0 : b); }
+        } else
         for (uint32_t i = 0; i < n; i++) r[(fed + i) & (RING - 1)] = d[m_src[k] + i];
         fed = (fed + n) & 0xFFFFFu; m_src[k] += n; want -= (int)n;
     }

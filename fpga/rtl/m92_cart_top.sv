@@ -94,6 +94,7 @@ m92 core(
     .dg_cols(dg_cols), .dg_hits(dg_hits), .dg_short(dg_short)
 );
 
+wire fx_req, fx_rdy; wire [22:0] fx_addr; wire [15:0] fx_dout;   // (core 0x0209) the window's effects buffer
 m92_psram roms(
     .clk(clk_sys), .reset(~core_rst_n),
     .bg_addr(bg_a), .bg_req(bg_req), .bg_dout(bg_d), .bg_rdy(bg_rdy),
@@ -102,6 +103,7 @@ m92_psram roms(
     .ps0_addr(ps0_addr), .ps0_oe(ps0_oe), .ps0_dato(ps0_dato),
     .ps1_addr(ps1_addr), .ps1_oe(ps1_oe), .ps1_dato(ps1_dato),
     .steal(ps_steal), .grant(ps_grant),
+    .fx_req(fx_req), .fx_addr(fx_addr), .fx_dout(fx_dout), .fx_rdy(fx_rdy),     // (core 0x0209, docs/42)
     .mm_all(ps_mm_all), .mm_bg(ps_mm_bg), .steal_n(ps_steal_n),
     .st_wait(), .st_wmax(), .st_n()
 );
@@ -126,6 +128,7 @@ m92_window window(
     .snd_cmd(snd_cmd), .snd_wr(snd_wr & ~snd_p),
     .base0(B0), .base1(B1), .base2(B2),
     .c_addr(c_addr), .c_req(c_req), .c_data(c_data), .c_ack(c_ack),
+    .fx_req(fx_req), .fx_addr(fx_addr), .fx_dout(fx_dout), .fx_rdy(fx_rdy),
 `ifdef M92_STEALREC_OFF
     .dg_cols(ps_mm_all), .dg_hits(ps_mm_bg), .dg_short(ps_steal_n),
     .dg13(16'd0), .dg14(16'd0), .dg15(16'd0)

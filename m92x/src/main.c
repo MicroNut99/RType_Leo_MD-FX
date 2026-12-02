@@ -732,6 +732,7 @@ int main(void)
     /* (docs/39) core 0x0207 on: registers 10, 11 the mapper's steals of chip 0 / 1, 13 those of 3 clocks or less, 14-15 the
        last longer one (its cart address, chip, length) - the second status line shows them, so SCREEN DIAGS goes to FULL */
     const int srec = ver >= 0x0207 && ver < 0x0300;
+    { extern int sfx_fxbuf; sfx_fxbuf = ver >= 0x0209 && ver < 0x0300; }   /* (docs/42) the effects through the window */
     if (srec && status == 1) status = 2;
     uint16_t sr_last = 0; uint32_t sr_acc = 0, sr_show = 0, sr_hi = 0, sr_lo = 0;
     uint16_t dg_last[3] = { 0, 0, 0 }; uint32_t dg_acc[3] = { 0, 0, 0 }, dg_show[3] = { 0, 0, 0 };

@@ -75,13 +75,22 @@ module m92_window (
     input [15:0] c_data,
     input c_ack,
     input [15:0] dg_cols, input [15:0] dg_hits, input [15:0] dg_short,  // (fit 10) GA22's counts (core 0x0203 on: m92_cart_top's)
-    input [15:0] dg13, input [15:0] dg14, input [15:0] dg15            // (core 0x0207, docs/39) the steals' record
+    input [15:0] dg13, input [15:0] dg14, input [15:0] dg15,           // (core 0x0207, docs/39) the steals' record
+    // (core 0x0209, docs/42) the effects buffer's words from PSRAM chip 0 (m92_psram.sv's channel 3)
+    output reg fx_req, output reg [22:0] fx_addr, input [15:0] fx_dout, input fx_rdy
 );
 
 wire w26 = bus_ce && bus_addr[23:19] == 5'd26;
 wire pic_zone = w26 && bus_addr[18] == 1'b0;
 wire reg_zone = w26 && bus_addr[18:8] == 11'h400;
 wire snd_zone = w26 && bus_addr[18:10] == 9'h138;
+// (core 0x0209, docs/42) the effects buffer: + 0x48000-0x487FF, 512 words of PSRAM chip 0 fetched by the core.
+// + 0x44000 + (lo << 1): the start's word address bits 11-0; + 0x46000 + (hi << 1): bits 22-12, and the fetch starts
+// (512 words from the cart's word address {hi, lo}, chip 0: cart bytes 0-0x7FFFFF); register 16 (+ 0x40020) bit 0 busy.
+// The 32X's effects not in SDRAM were read from the cart through krikzz's mapper - a steal of chip 0, which since core
+// 0x0208 reaches the pins 75 ns late: the SH2's read (7 clocks) took a word not yet there (the console: the effects
+// all noise). Now no read of the cart's PSRAM passes the mapper while the core runs.
+wire fx_zone = w26 && bus_addr[18:11] == 8'h90;
 // (core 0x0206, docs/38) all of bank 26 is the window's: a read anywhere in it never reaches krikzz's PSRAM. Before, a read
 // outside the three zones - the lock (+ 0x40100), the pads (+ 0x60000 / 0x70000), the poke port, pause / run / reset -
 // was the mapper's read of PSRAM chip 1 (map_m92.sv: sys1 = rom1.oe & !ours) and took the chip from the core for as long
@@ -140,6 +149,28 @@ always_ff @(posedge clk) begin
         if (e26 && ea[18:16] == 3'b101) begin poke_a <= ea[15:1]; peek_go <= 1'b1; end
         if (e26 && ea[18:11] == 8'h98) begin poke_be <= ea[10:9]; poke_d <= ea[8:1]; poke_req <= 1'b1; end   // + 0x4C000-0x4C7FF
     end
+end
+
+// ---- (core 0x0209, docs/42) the effects buffer
+reg [15:0] fxbuf [512];
+reg [15:0] fx_q;
+reg [11:0] fx_lo; reg [21:0] fx_w; reg [9:0] fx_i; reg fx_busy, fx_out; reg [11:0] fx_tmo;
+always_ff @(posedge clk) begin
+    fx_req <= 1'b0;
+    if (reset) begin fx_busy <= 1'b0; fx_out <= 1'b0; end
+    else begin
+        if (e26 && ea[18:13] == 6'h22) fx_lo <= ea[12:1];                                  // + 0x44000-0x45FFF
+        if (e26 && ea[18:13] == 6'h23 && !fx_busy) begin                                   // + 0x46000-0x47FFF
+            fx_w <= {ea[10:1], fx_lo}; fx_i <= 10'd0; fx_busy <= 1'b1; fx_out <= 1'b0;
+        end
+        if (fx_busy && !fx_out) begin fx_req <= 1'b1; fx_addr <= {fx_w + {12'd0, fx_i}, 1'b0}; fx_out <= 1'b1; fx_tmo <= 12'd0; end
+        if (fx_out && !fx_rdy) begin fx_tmo <= fx_tmo + 12'd1; if (fx_tmo == 12'hFFF) fx_out <= 1'b0; end   // (the core reset meanwhile: asked again)
+        if (fx_rdy && fx_out) begin
+            fxbuf[fx_i[8:0]] <= fx_dout; fx_out <= 1'b0;
+            if (fx_i == 10'd511) fx_busy <= 1'b0; else fx_i <= fx_i + 10'd1;
+        end
+    end
+    fx_q <= fxbuf[bus_addr[9:1]];
 end
 
 // ---- the sound log: 512 words in block RAM
@@ -230,7 +261,9 @@ always_ff @(posedge clk) begin
         4'd15: map_do <= dg15;
         default: map_do <= 16'd0;
         endcase
+        if (bus_addr[5]) map_do <= {15'd0, fx_busy};   // (core 0x0209) register 16 (+ 0x40020): the effects buffer filling
     end else if (snd_zone) map_do <= slog_q;
+    else if (fx_zone) map_do <= fx_q;
     else if (hit0 && lv[0][pw[2:0]]) map_do <= ln[0][pw[2:0]];
     else if (hit1 && lv[1][pw[2:0]]) map_do <= ln[1][pw[2:0]];
 end

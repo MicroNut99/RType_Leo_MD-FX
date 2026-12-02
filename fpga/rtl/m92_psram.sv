@@ -38,6 +38,9 @@ module m92_psram #(
     // chip's pins are the mapper's (grant, map_m92.sv's mux) until it is done; a word being read then is read again.
     input [1:0] steal,
     output [1:0] grant,
+    // (core 0x0209, docs/42) a word of chip 0 for the window's effects buffer (m92_window.sv): asked with fx_req (its
+    // chip byte address), given with fx_rdy - whenever chip 0 has nothing of the core's to read (channel 3)
+    input fx_req, input [22:0] fx_addr, output reg [15:0] fx_dout, output reg fx_rdy,
 
     // (docs/35) the console's measure: reads whose word one clock before the taking differed from the word taken (all /
     // the tile rows'), and the mapper's steals - 16 bits each, wrapping, for the window's registers 10-12
@@ -75,6 +78,7 @@ reg [1:0]  c_ch [2];
 reg        c_k [2];                       // 0 the request's first word in this chip, 1 its second
 reg [3:0]  c_cnt [2];
 reg [15:0] e_w [2];                       // (docs/35) the word one clock before it is taken
+reg fx_v; reg [22:0] fx_a;                 // (core 0x0209) the effects buffer's word asked for, not yet read
 `ifdef M92_FAULT
 // (docs/36, the bench only) fault[c]: chip c's tile-row words are given as that chip's previous word (a chip that did not
 // start a new read) - set by tb_cart for chosen lines
@@ -131,11 +135,12 @@ reg [31:0] st_steals /*verilator public*/;
 
 integer i, c;
 always_ff @(posedge clk) begin
-    bg_rdy <= 1'b0; sp_rdy <= 1'b0; cpu_rdy <= 1'b0;
+    bg_rdy <= 1'b0; sp_rdy <= 1'b0; cpu_rdy <= 1'b0; fx_rdy <= 1'b0;
+    if (fx_req) begin fx_v <= 1'b1; fx_a <= fx_addr; end
     if (reset) begin
         for (i = 0; i < 3; i = i + 1) begin r_v[i] <= 1'b0; st_wait[i] <= 0; st_wmax[i] <= 0; st_n[i] <= 0; end
         for (i = 0; i < 2; i = i + 1) c_busy[i] <= 1'b0;
-        ps0_oe <= 1'b0; ps1_oe <= 1'b0; st_steals <= 0; mm_all <= 16'd0; mm_bg <= 16'd0; steal_n <= 16'd0;
+        ps0_oe <= 1'b0; ps1_oe <= 1'b0; st_steals <= 0; mm_all <= 16'd0; mm_bg <= 16'd0; steal_n <= 16'd0; fx_v <= 1'b0;
     end else begin
         // new requests (a channel never has two at once)
         if (bg_req)  begin r_v[0] <= 1'b1; r_a[0] <= bg_addr;  r_done0[0] <= 0; r_done1[0] <= 0; r_t[0] <= 0; end
@@ -163,12 +168,15 @@ always_ff @(posedge clk) begin
                     last_w[c] <= c == 0 ? ps0_dato : ps1_dato;
                     if (fault[c] && c_ch[c] == 2'd0) r_w[c_ch[c]][{c_k[c], c[0]}] <= last_w[c]; else
 `endif
+                    if (c_ch[c] == 2'd3) begin fx_dout <= ps0_dato; fx_rdy <= 1'b1; fx_v <= 1'b0; end   // (core 0x0209)
+                    else begin
                     r_w[c_ch[c]][{c_k[c], c[0]}] <= c == 0 ? ps0_dato : ps1_dato;
                     if ((c == 0 ? ps0_dato : ps1_dato) != e_w[c]) begin
                         mm_all <= mm_all + 16'd1;
                         if (c_ch[c] == 2'd0) mm_bg <= mm_bg + 16'd1;
                     end
                     if (c == 0) r_done0[c_ch[c]] <= r_done0[c_ch[c]] + 2'd1; else r_done1[c_ch[c]] <= r_done1[c_ch[c]] + 2'd1;
+                    end
                     c_busy[c] <= 1'b0;
                     if (c == 0) ps0_oe <= 1'b0; else ps1_oe <= 1'b0;
                 end
@@ -186,6 +194,12 @@ always_ff @(posedge clk) begin
                     else begin ps1_addr <= CHIP1_BASE + off; ps1_oe <= 1'b1; end
 `else
                     if (c == 0) ps0_addr <= CHIP0_BASE + off; else ps1_addr <= CHIP1_BASE + off;
+`endif
+                end else if (c == 0 && !j[2] && fx_v && !st_s1[0] && !st_s2[0]) begin
+                    // (core 0x0209) nothing of the core's for chip 0: the effects buffer's word (its own address)
+                    c_busy[0] <= 1'b1; c_ch[0] <= 2'd3; c_k[0] <= 1'b0; c_cnt[0] <= 4'd0; ps0_addr <= fx_a;
+`ifdef M92_PS_CE_WITH_ADDR
+                    ps0_oe <= 1'b1;
 `endif
                 end
             end

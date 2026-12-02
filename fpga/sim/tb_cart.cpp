@@ -386,6 +386,21 @@ int main(int argc, char** argv) {
                     if (frame >= 395 && frame <= 470 && frame % 5 == 0) fprintf(stderr, "TB_FX: frame %d paused %d\n", frame, (int)t->rootp->vlSymsp->TOP__m92_cart_top.paused);
                     if (frame >= 598 && frame <= 640 && frame % 4 == 0) fprintf(stderr, "TB_FX: frame %d front %d frames %d\n", frame, (int)t->rootp->vlSymsp->TOP__m92_cart_top.front, (int)t->rootp->vlSymsp->TOP__m92_cart_top.frames);
                 }
+                if (getenv("TB_FXBUF") && t->on) {   // (docs/42) the effects buffer: 512 words of chip 0 at cart 0x480000 + 2k x 1024 asked for, then compared
+                    static int fb_n = 0, fb_bad = 0, fb_tot = 0; const int f0 = atoi(getenv("TB_FXBUF"));
+                    if (frame >= f0 && (frame - f0) % 4 == 0 && fb_n < 20) {
+                        uint32_t wa = (0x480000u >> 1) + 512u * (uint32_t)fb_n * 3u + 1u;      // (odd starts: any word address)
+                        for (int i = 0; i < 512; i++) chip[0][wa + i] = (uint16_t)(0x9E37u * (wa + i) + fb_n);
+                        push(W | 0x44000 | ((wa & 0xfff) << 1), false, 0, 12, 0); push(W | 0x46000 | (((wa >> 12) & 0x3ff) << 1), false, 0, 12, 0);
+                    }
+                    if (frame >= f0 + 2 && (frame - f0 - 2) % 4 == 0 && fb_n < 20) {
+                        uint32_t wa = (0x480000u >> 1) + 512u * (uint32_t)fb_n * 3u + 1u; int bad = 0;
+                        auto& Wn = t->rootp->vlSymsp->TOP__m92_cart_top;
+                        for (int i = 0; i < 512; i++) if (Wn.window__DOT__fxbuf[i] != chip[0][wa + i]) bad++;
+                        fb_bad += bad; fb_tot += 512; fb_n++;
+                        fprintf(stderr, "TB_FXBUF: fill %d at word 0x%06x: %d of 512 wrong (busy %d)%s\n", fb_n, wa, bad, (int)Wn.window__DOT__fx_busy, fb_n == 20 ? (fb_bad ? " - FAIL" : " - all 20 right") : "");
+                    }
+                }
                 if (getenv("TB_STAGE") && t->on && frame >= 600 && frame % 3000 < 1100) {   // (docs/20) the menu's stage: the byte poked as the 32X does
                     push(W | 0x50000 | (0x10EB << 1), false, 0, 12, 0); push(W | 0x4C000 | (((2 << 8) | atoi(getenv("TB_STAGE"))) << 1), false, 0, 12, 0);
                 }
