@@ -89,6 +89,7 @@ int main(int argc, char** argv) {
     // (docs/38) TB_MAPSTEAL=1: a console read of bank 26 outside the window's zones (the lock, the pad, the poke port...)
     // is krikzz's mapper's read of PSRAM chip 1 as on the cart (map_m92.sv sys1 = rom1.oe & !ours): the chip is taken
     // for as long as the read lasts
+    int glitch_pm = getenv("TB_GLITCH") ? atoi(getenv("TB_GLITCH")) : 0, gl_left = 0, gl_steal = 0, gl_ce = 0; long n_glitch = 0;
     bool mapsteal = getenv("TB_MAPSTEAL") != nullptr; int rnd_steal = 0, map_steal = 0; long n_mapsteal = 0, mst_clk = 0; std::map<int, long> late_y, mst_y;
     uint32_t q_bg = 0, q_sp = 0, q_cpu = 0; long n_chk = 0, n_badrom = 0;
     int c_front_locked = 0; long fixed_pics = 0, packed_pics = 0;
@@ -183,7 +184,14 @@ int main(int argc, char** argv) {
             if (ms) mst_clk++;
             map_steal = ms;
         }
-        t->ps_steal = rnd_steal | map_steal;
+        // (docs/40) TB_GLITCH=<per mille>: the console's short steals (core 0x0207: 150,000-190,000 a second, all but a few 3
+        // clocks or less, 4 in 5 on chip 0): at each edge of a console access's CE, with that chance, a pulse of 1-3 clocks
+        if (glitch_pm) {
+            if (gl_left) { if (--gl_left == 0) gl_steal = 0; }
+            else if (t->bus_ce != gl_ce && t->on && (rand() % 1000) < glitch_pm) { gl_left = 1 + rand() % 3; gl_steal = (rand() % 5) ? 1 : 2; n_glitch++; }
+            gl_ce = t->bus_ce;
+        }
+        t->ps_steal = rnd_steal | map_steal | gl_steal;
         // PSRAM
         for (int c = 0; c < 2; c++) {
             uint32_t a = (c ? t->ps1_addr : t->ps0_addr) & 0x7ffffe;
@@ -414,6 +422,7 @@ int main(int argc, char** argv) {
     const char* pn[3] = {"CPU", "VRAM", "BUF"};
     { fprintf(stderr, "sram write violations (WE without a stable address around it, or with OE on): %ld; frames:", sram_viol); int n = 0; for (auto& p : sram_viol_f) if (n++ < 40) fprintf(stderr, " %d:%ld", p.first, p.second); fprintf(stderr, "\n"); }
     for (int k = 0; k < 3; k++) { fprintf(stderr, "ga23 layer %d: rows late %ld, the longest wait %ld clocks; waits:", k, n_late[k], lat_max[k]); for (int l = 0; l < 64; l++) if (lat_h[k][l]) fprintf(stderr, " %d:%ld", l, lat_h[k][l]); fprintf(stderr, "\n"); }
+    if (glitch_pm) fprintf(stderr, "short steals (TB_GLITCH) %ld, %.0f a second\n", n_glitch, n_glitch * 40e6 / (double)clk);
     if (mapsteal) { fprintf(stderr, "mapper steals (console reads outside the window's zones) %ld, %ld clocks; by line:", n_mapsteal, mst_clk); for (auto& p : mst_y) fprintf(stderr, " %d:%ld", p.first, p.second); fprintf(stderr, "\n"); }
     { fprintf(stderr, "ga23 late rows by line:"); for (auto& p : late_y) fprintf(stderr, " %d:%ld", p.first, p.second); fprintf(stderr, "\n"); }
     { fprintf(stderr, "ga23 frames with late rows:"); int n = 0; for (auto& p : late_f) { if (n++ < 200) fprintf(stderr, " %d:%ld", p.first, p.second); } fprintf(stderr, " (%d frames)\n", n); }

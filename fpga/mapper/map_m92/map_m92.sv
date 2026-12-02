@@ -57,7 +57,10 @@ module map_m92(
 	// the 68000 or an SH2 reading the cart's ROM (not the window): the chip's pins are the mapper's from two clocks of
 	// 40 MHz on (gr: 50 ns), the core reads its word again (m92_psram.sv). Their code is in RAM once the core runs (docs/07): this is the interrupts'
 	// jump table, MD+'s registers and the like - a few reads a frame.
-	wire sys0 = mout_ssf.rom0.oe | mout_ssf.rom0.we_lo | mout_ssf.rom0.we_hi;
+	// (core 0x0208, docs/40) the MD+ registers (cart 0x03F7F0-0x03F7FF, krikzz's mdp.sv) answer from the EverDrive's own
+	// logic, never from the PSRAM: the 68000's polls of them (13 clocks each on the console, core 0x0207) take nothing
+	wire mdp_zone = cpu.addr[21:4] == 18'h3F7F;
+	wire sys0 = (mout_ssf.rom0.oe | mout_ssf.rom0.we_lo | mout_ssf.rom0.we_hi) & !mdp_zone;
 	wire sys1 = (mout_ssf.rom1.oe | mout_ssf.rom1.we_lo | mout_ssf.rom1.we_hi) & !w_ours;
 	wire [17:0] sr_a; wire [15:0] sr_dq; wire sr_oe, sr_we_n; wire [1:0] sr_be_n;
 	wire [22:0] p0_a, p1_a; wire p0_oe, p1_oe;

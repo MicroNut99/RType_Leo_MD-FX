@@ -106,8 +106,26 @@ function [2:0] next_job(input int c);       // {valid, channel}
 endfunction
 
 // the steal, into this clock: grant from the second sample (a word the chip was reading then is dropped, read again)
+// (core 0x0208, docs/40) ...once it has been seen STEAL_MIN samples running. Core 0x0207 counted on the console 150,000-
+// 190,000 steals a second in play and all but a few were 3 clocks or less (a mapper read is 8 or more: the 68000's MD+ read
+// 13): pulses of sys0 / sys1 (map_m92.sv) where krikzz's decode and the window's own disagree for a few nanoseconds as the
+// bus changes - each one held the chips back (no job picked while it stood) or took a word away. A steal shorter than
+// STEAL_MIN clocks is ignored; a real one reaches the pins STEAL_MIN - 1 clocks later than before (75 ns at 4).
+`ifndef M92_STEAL_MIN
+`define M92_STEAL_MIN 4
+`endif
+localparam STEAL_MIN = `M92_STEAL_MIN;
+reg [1:0] st_raw [6];
 reg [1:0] st_s1, st_s2;
-always_ff @(posedge clk) begin st_s1 <= steal; st_s2 <= st_s1; end
+always_comb begin
+    st_s1 = 2'b11;
+    for (int k = 0; k < STEAL_MIN; k = k + 1) st_s1 = st_s1 & st_raw[k];
+end
+always_ff @(posedge clk) begin
+    st_raw[0] <= steal;
+    for (int k = 1; k < 6; k = k + 1) st_raw[k] <= st_raw[k - 1];
+    st_s2 <= st_s1;
+end
 assign grant = st_s2;
 reg [31:0] st_steals /*verilator public*/;
 
