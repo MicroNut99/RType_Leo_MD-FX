@@ -48,3 +48,14 @@ longer steal. The address says who: bank 26 (0xD0xxxx-0xD7xxxx) the window, 0x48
 Kit: `fpga\core0207` (`build_m92_core0207r.bat`, version 0x0207 = 519, three seeds), `sd_v18_core0207` (V18 + the
 tracks; its `mega-pro.rbf` after the build). Wanted from the console: a photo or a few seconds of video of the two
 status lines in play and on a still screen.
+
+### Core 0x0207 built (2 Dec 11:20-11:38): three seeds, 14,777-14,801 logic elements (96 %), all timing met
+
+| seed | setup slack | SRAM address out max / min | WE (fall) max / min | write: before WE / after WE | read of 50 ns |
+|---|---|---|---|---|---|
+| 1 | +3.26 | 13.5 / 6.4 | 12.7 / 11.1 | 10.1 / 6.2 ns | 34.9 ns |
+| **2** | **+3.49** | 13.6 / 5.3 | 9.7 / 8.1 | **7.0 / 8.1 ns** | **32.0 ns** |
+| 3 | +3.53 | 14.6 / 6.7 | 11.3 / 8.9 | 6.8 / 7.9 ns | 33.1 ns |
+
+Seed 2 in kit **`sd_v18_core0207`** (rbf `af0e6a76...`, CORE 0207, program V18 `ba7dec1c...`): both write margins 7 ns or
+more, the shortest read.
