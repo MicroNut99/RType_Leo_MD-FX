@@ -42,3 +42,14 @@ Core 0x0208's waits with the glitches are those of a bench without them (docs/38
 
 Kit: `fpga\core0208` (`build_m92_core0208r.bat`, version 0x0208 = 520, three seeds), `sd_v18_core0208` (V18 unchanged; its
 `mega-pro.rbf` after the build).
+
+### Core 0x0208 built (2 Dec 13:00-13:45): three seeds, 14,715-14,772 logic elements (96 %)
+
+| seed | setup slack | SRAM address out max / min | WE (fall) max / min | write: before WE / after WE | read of 50 ns |
+|---|---|---|---|---|---|
+| 1 | +1.56 | 11.4 / 5.1 | 9.7 / 7.8 | 8.9 / 7.9 ns | 29.0 ns |
+| 2 | **-2.72 (fails)** | 14.5 / 7.8 | 14.7 / 12.1 | 10.1 / 5.6 ns | 33.7 ns |
+| **3** | **+3.34** | 11.2 / 5.4 | 9.7 / 8.3 | **9.6 / 8.2 ns** | **28.6 ns** |
+
+Seed 3 in kit **`sd_v18_core0208`** (rbf `5cb76af8...`, CORE 0208, program V18 `ba7dec1c...`): the most slack, the widest
+write margins, the shortest read.
