@@ -79,8 +79,10 @@ static inline uint16_t M_P(uint32_t off) { (void)*(volatile uint16_t *)(WIN + of
 
 /* ---- the pads: Genesis pad 1 (the 68000's blank writes it to COMM8) and pad 2 (COMM10) to the core's inputs: bits 0-3
    right left down up, 4-9 buttons 1-6, 10 start, 11 coin (MiSTer's p1_input / p2_input, m92_window.sv). B = button 1
-   (shot), C = button 2, A = button 1 repeated (8 a second; AUTOFIRE: B too). A tap of Start = a coin, then start (sent
-   when Start is let go); Start held half a second (pad 1) = the menu (docs/08); Mode = a coin. Pad 2 is player 2 (fit 8
+   (shot), C = button 2, A = button 1 repeated (8 a second; AUTOFIRE: B too). A tap of Start = a coin (sent when Start is
+   let go); Start held half a second (pad 1) = the menu (docs/08); Mode = a coin. (V26, docs/49, the owner: "Make A B or
+   C start the game. Start is ok for adding coins and going into the options menu. Start cannot be used to also START the
+   game.") A, B or C pressed while the game holds a credit (0xE003D) = that player's start. Pad 2 is player 2 (fit 8
    on, 2 PLAYERS in the menu). */
 #define IN_R 0x001
 #define IN_L 0x002
@@ -93,7 +95,10 @@ static inline uint16_t M_P(uint32_t off) { (void)*(volatile uint16_t *)(WIN + of
 #define R_PAD2(b)   (0x70000u + ((uint32_t)(b) << 1))
 static volatile int pad_on, menu_req, menu_open, autofire, two_players;
 static volatile uint16_t pad_md, pad_md2, pad_in[2] = { 0xFFFF, 0xFFFF };
-static int st_seq[2], st_hold[2], mode_seq[2], mode_prev[2];
+static int st_seq[2], st_hold[2], mode_seq[2], mode_prev[2], go_seq[2], abc_prev[2];
+static int fit8;
+static int peek(uint32_t addr);
+#define CREDITS 0xE003Du
 static uint16_t m92_inputs(uint16_t p)
 {
     if ((p & SEGA_CTRL_TYPE) == SEGA_CTRL_NONE || p == 0xFFFF) return 0;
@@ -116,11 +121,14 @@ static void pad_one(int k, uint16_t p)
     else { if (st_hold[k] > 0 && (st_hold[k] < 30 || k) && !st_seq[k]) st_seq[k] = 1; st_hold[k] = 0; }
     if (md && !mode_prev[k] && !mode_seq[k]) mode_seq[k] = 1;
     mode_prev[k] = md;
-    if (st_seq[k]) { if (st_seq[k] <= 6) b |= IN_COIN; else if (st_seq[k] > 12) b |= IN_START; if (++st_seq[k] > 18) st_seq[k] = 0; }
+    const int abc = there && (p & (SEGA_CTRL_A | SEGA_CTRL_B | SEGA_CTRL_C | SEGA_CTRL_X | SEGA_CTRL_Y | SEGA_CTRL_Z));
+    if (abc && !abc_prev[k] && !go_seq[k] && fit8 && peek(CREDITS) > 0) go_seq[k] = 1;   /* (a credit: the start) */
+    abc_prev[k] = abc;
+    if (st_seq[k]) { if (st_seq[k] <= 6) b |= IN_COIN; if (++st_seq[k] > 12) st_seq[k] = 0; }
+    if (go_seq[k]) { if (go_seq[k] <= 6) b |= IN_START; if (++go_seq[k] > 12) go_seq[k] = 0; }
     if (mode_seq[k]) { if (mode_seq[k] <= 6) b |= IN_COIN; if (++mode_seq[k] > 12) mode_seq[k] = 0; }
     if (b != pad_in[k]) { pad_in[k] = b; (void)M_R(k ? R_PAD2(b) : R_PAD(b)); }
 }
-static int fit8;
 static void pad_send(void)                                          /* (each blank) */
 {
     pad_md = (uint16_t)MARS_SYS_COMM8; pad_md2 = (uint16_t)MARS_SYS_COMM10;
