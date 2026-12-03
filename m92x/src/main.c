@@ -293,6 +293,7 @@ static void __attribute__((noinline)) md_rv(uint16_t c, uint16_t a)
     __asm__ volatile("ldc %0,sr" : : "r"(sr));
 }
 static void md_send(uint16_t c, uint16_t a) { if (((mq_w + 1) & 7) == mq_r) return; mq_c[mq_w] = c; mq_a[mq_w] = a; mq_w = (mq_w + 1) & 7; }
+static uint32_t snd_far, snd_resync;                                /* (V21) pointers not believed; resyncs */
 static void mus_step(void)
 {
     if (mq_r != mq_w && !MARS_SYS_COMM0) { const uint16_t c = mq_c[mq_r], a = mq_a[mq_r]; mq_r = (mq_r + 1) & 7; if (mdp_on) md_rv(c, a); }
@@ -303,9 +304,22 @@ static void mus_step(void)
         fade_vol -= 16; if (fade_vol <= 0) { fade_vol = 0; fade_at = 0; } else fade_at = gTicks | 1;
         md_send(0x0900, (uint16_t)(0x1500 | fade_vol));
     }
-    const uint16_t wp = M_R(R_SND_WP) & 0x1FF;
+    /* (V21, docs/43) the log's write pointer and its entries read until two reads agree: the console's window read can
+       give a stale word (docs/16). One wrong pointer replayed up to 511 old commands at once - on the console, bursts of
+       the demo's effects over the silent high-score screen (MAME: no command there) and the commands after it skipped.
+       The game sends a few commands a picture: a pointer more than 64 ahead is not believed; three such in a row: the
+       log is taken as it stands, nothing replayed */
+    uint16_t wp = M_R(R_SND_WP) & 0x1FF;
+    for (int t = 0; t < 4; t++) { const uint16_t w2 = M_R(R_SND_WP) & 0x1FF; if (w2 == wp) break; wp = w2; }
+    if (((wp - snd_rp) & 0x1FF) > 64) {
+        if (++snd_far < 3) return;
+        snd_rp = wp; snd_far = 0; snd_resync++; return;
+    }
+    snd_far = 0;
     for (int k = 0; k < 512 && snd_rp != wp && ((mq_w - mq_r) & 7) < 5; k++) {
-        const uint8_t cmd = (uint8_t)M_R(R_SLOG(snd_rp)); snd_rp = (snd_rp + 1) & 0x1FF; snd_n++;
+        uint8_t cmd = (uint8_t)M_R(R_SLOG(snd_rp));
+        for (int t = 0; t < 4; t++) { const uint8_t c2 = (uint8_t)M_R(R_SLOG(snd_rp)); if (c2 == cmd) break; cmd = c2; }
+        snd_rp = (snd_rp + 1) & 0x1FF; snd_n++;
         if (cmd == MUS_STOP) { md_send(0x0400, 0); sfx_stop_all(); mus_last = cmd; fade_at = 0; loop_at = 0; continue; }   /* (docs/09: 0x20 stops the effects too, MAME) */
         if (cmd == MUS_FADE) { if (mdp_on) fade_at = gTicks | 1; continue; }
         int music = 0;
