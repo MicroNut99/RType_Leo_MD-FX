@@ -36,3 +36,14 @@ rows' longest wait 46 clocks (40 without fills; the shifter takes them at 96).
 
 Kit `fpga\core0209` (`build_m92_core0209r.bat`, version 0x0209 = 521, three seeds), `sd_v20_core0209` (V20 + the tracks;
 its `mega-pro.rbf` after the build).
+
+### Core 0x0209 built (2 Dec 16:00-16:37): three seeds, 14,900-14,921 logic elements (97 %), memory bits 432,384 (84 %: +8,192, the buffer), all timing met
+
+| seed | setup slack | SRAM address out max / min | WE (fall) max / min | write: before WE / after WE | read of 50 ns |
+|---|---|---|---|---|---|
+| **1** | **+2.65** | 13.5 / 6.2 | 11.0 / 9.6 | **8.6 / 7.7 ns** | **31.8 ns** |
+| 2 | +2.48 | 14.9 / 6.5 | 13.4 / 11.7 | 9.3 / 5.6 ns | 33.9 ns |
+| 3 | +3.22 | 13.2 / 5.2 | 12.9 / 10.5 | 9.8 / 4.8 ns | 30.6 ns |
+
+Seed 1 in kit **`sd_v20_core0209`** (rbf `7b555b36...`, CORE 0209, program V20 `a8aac69a...`): the only seed with both write
+margins over 7 ns (seed 3's 4.8 ns after WE is the narrowest of any core shipped since 0x0200).
