@@ -401,6 +401,11 @@ static void poke(uint32_t addr, uint8_t v)                          /* a byte of
     const uint32_t w = (addr - 0xE0000u) >> 1;
     (void)M_R(R_POKE_A(w & 0x7FFF));
     (void)M_R(R_POKE_V(((addr & 1) ? 0x200u : 0x100u) | v));
+    /* (V24, docs/46) the write waits for the SRAM's writer port, and the window writes it at the poke address standing
+       then: the next poke's address read before that moved this byte there - INVULNERABLE's 0x60 (E286A) went into the
+       ship's flags (E27FC: bits 5-6 = flip X / Y) and the ship was drawn upside down and backwards. The bench's longest
+       wait: 103 clocks (2.6 us); 32 reads of a register here (~10 us or more) before anything else reaches the window. */
+    for (int n = 0; n < 32; n++) (void)M_R(0x40012u);
 }
 #define R_PEEK      0x40010u                                        /* (fit 8) register 8: the word at the poke's address */
 #define R_PEEK_BUSY 0x40012u

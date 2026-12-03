@@ -67,6 +67,21 @@ int main(int argc, char** argv) {
     // the console's accesses
     std::vector<Acc> q; size_t qi = 0; int qt = 0; uint16_t last_rd = 0;
     auto push = [&](uint32_t a, bool wr, uint16_t d, int clocks, int tag) { q.push_back({a, wr, d, clocks, tag}); };
+    // (docs/46) TB_POKES="E286A=60,E27FD=80": bytes of the CPU's RAM poked every frame from TB_POKE_FROM (1200) as the 32X's
+    // cheats do - at the frame's end, or (TB_POKE_LINE=1) at a line that moves each frame, as the 32X's blank falls
+    std::vector<std::pair<uint32_t, int>> pk;
+    if (getenv("TB_POKES")) { const char* s = getenv("TB_POKES"); unsigned a, v; int n;
+        while (sscanf(s, "%x=%x%n", &a, &v, &n) == 2) { pk.push_back({a, (int)v}); s += n; if (*s == ',') s++; else break; } }
+    const int poke_wait = getenv("TB_POKE_WAIT") ? atoi(getenv("TB_POKE_WAIT")) : 0;
+    const int poke_from = getenv("TB_POKE_FROM") ? atoi(getenv("TB_POKE_FROM")) : 1200;
+    auto poke_all = [&]() {
+        if (pk.empty() || !t->on || frame < poke_from) return;
+        for (auto& p : pk) { const uint32_t w = (p.first - 0xE0000u) >> 1;
+            push(W | 0x50000 | ((w & 0x7FFF) << 1), false, 0, 12, 0);
+            push(W | 0x4C000 | ((((p.first & 1) ? 0x200 : 0x100) | p.second) << 1), false, 0, 12, 0);
+            // (docs/46) TB_POKE_WAIT=n: V24's n reads of register 9 after each poke, its write done before the next address
+            for (int i = 0; i < poke_wait; i++) push(W | 0x40012, false, 0, 12, 0); }
+    };
     push(W | 0x41000, true, 0, 12, 0); push(W | 0x000000, false, 0, 6, 0);           // the board byte (word 0)
     push(W | 0x41002, true, (uint16_t)board, 12, 0); push(W | 0x000000, false, 0, 6, 0);
     const int top = getenv("TB_TOP") ? atoi(getenv("TB_TOP")) : 8;   // (fit 9) the picture's first line: word 2
@@ -123,6 +138,17 @@ int main(int argc, char** argv) {
     int tr_from = getenv("TB_TRACE_FROM") ? atoi(getenv("TB_TRACE_FROM")) : 0;
     while (frame < frames) {
         t->clk_sys = 1; t->eval();
+        {   // (docs/46) a poke's write waits for the SRAM writer; a new address read meanwhile moves it (poke_a)
+            static bool pr = false; static long p0 = 0, pmax = 0, pn = 0, pmoved = 0; static unsigned pa0 = 0; static int last_f = -1;
+            auto& Wq = t->rootp->vlSymsp->TOP__m92_cart_top;
+            const bool r = Wq.window__DOT__poke_req;
+            if (r && !pr) { p0 = clk; pa0 = Wq.window__DOT__poke_a; pn++; }
+            if (r && pr && Wq.window__DOT__poke_a != pa0) { pmoved++; pa0 = Wq.window__DOT__poke_a;
+                if (pmoved <= 20) fprintf(stderr, "TB_POKES: frame %d line %d: a poke's address moved before its write (0x%05x)\n", frame, y, 0xE0000 + 2 * pa0); }
+            if (!r && pr && clk - p0 > pmax) pmax = clk - p0;
+            pr = r;
+            if (frame % 200 == 0 && frame != last_f && pn) { last_f = frame; fprintf(stderr, "TB_POKES: frame %d: %ld pokes, the longest write wait %ld clocks, %ld moved\n", frame, pn, pmax, pmoved); }
+        }
         // TB_BUFLOG=<frame> (docs/34): the SRAM controller's buffer port, clock by clock, in that frame (first 3,000 lines)
         { static int bl = getenv("TB_BUFLOG") ? atoi(getenv("TB_BUFLOG")) : -1; static int bn = 0;
           if (frame == bl && bn < 3000) {
@@ -359,6 +385,7 @@ int main(int argc, char** argv) {
                 if (dma_in_line && !vb) { if (!dma_lines) dma_first = y; dma_lines++; }
                 dma_in_line = false;
                 x = 0; if (!vb) y++;
+                if (getenv("TB_POKE_LINE") && (vb ? 240 : y) == (frame * 37) % 262) poke_all();
 #ifdef M92_FAULT
                 { static int ff = -2, fl0, fl1, fm; if (ff == -2) { ff = -1; if (getenv("TB_FAULT")) sscanf(getenv("TB_FAULT"), "%d:%d:%d:%d", &ff, &fl0, &fl1, &fm); }
                   t->rootp->vlSymsp->TOP__m92_cart_top__roms.fault = (frame == ff && y >= fl0 && y <= fl1) ? fm : 0; }
@@ -404,6 +431,7 @@ int main(int argc, char** argv) {
                 if (getenv("TB_STAGE") && t->on && frame >= 600 && frame % 3000 < 1100) {   // (docs/20) the menu's stage: the byte poked as the 32X does
                     push(W | 0x50000 | (0x10EB << 1), false, 0, 12, 0); push(W | 0x4C000 | (((2 << 8) | atoi(getenv("TB_STAGE"))) << 1), false, 0, 12, 0);
                 }
+                if (!getenv("TB_POKE_LINE")) poke_all();
                 if (play) {
                     int fr = frame + 1;
                     int coin = (fr % 3000 >= 600 && fr % 3000 < 606), start = (fr % 3000 >= 700 && fr % 3000 < 706);
