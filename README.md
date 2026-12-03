@@ -57,6 +57,7 @@ The M92 core lives here (`fpga/`).
 | [docs/47](docs/47_V24_THE_SHIP_UPSIDE_DOWN_A_POKE_MOVED.md), 2 Dec 2026 | V24: the ship upside down and backwards - a cheat's poke written at the next poke's address (the SRAM writer's wait; INVULNERABLE's 0x60 into the ship's flip bits). `poke()` waits after each write; bench: 49 moved -> 0, the ship right | kit `sd_v24_core0209` |
 | [docs/48](docs/48_V25_START_WORKS_AGAIN_STAGE_RESTART_GONE.md), 2 Dec 2026 | V25: START starts the game again - INFINITE LIVES' byte poked on the title screen stopped it (MAME); the cheats now only while the game is in play (0xE229D = 1). STAGE and RESTART removed from the menu | kit `sd_v25_core0209` |
 | [docs/49](docs/49_V26_A_B_C_START_THE_GAME.md), 2 Dec 2026 | V26: A, B or C start the game when there is a credit (0xE003D); START only adds coins and opens the menu | kit `sd_v26_core0209` |
+| [docs/50](docs/50_V27_A_B_C_START_AFTER_THE_DEMO.md), 2 Dec 2026 | V27: A, B or C stopped starting the game after the first demo (the credits read through the peek, a stale window read). Every press is a start now (the game takes it only with a credit, outside play); the peek's reads doubled; the cheats only in a game a player started | kit `sd_v27_core0209` |
 
 You need your own `rtypeleo` ROM set. None of it is in this repository.
 Work folder: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX`. Read [CLAUDE.md](CLAUDE.md) first.

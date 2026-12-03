@@ -82,7 +82,7 @@ static inline uint16_t M_P(uint32_t off) { (void)*(volatile uint16_t *)(WIN + of
    (shot), C = button 2, A = button 1 repeated (8 a second; AUTOFIRE: B too). A tap of Start = a coin (sent when Start is
    let go); Start held half a second (pad 1) = the menu (docs/08); Mode = a coin. (V26, docs/49, the owner: "Make A B or
    C start the game. Start is ok for adding coins and going into the options menu. Start cannot be used to also START the
-   game.") A, B or C pressed while the game holds a credit (0xE003D) = that player's start. Pad 2 is player 2 (fit 8
+   game.") A, B or C pressed = that player's start as well (V27: always; the game takes it only with a credit, outside play). Pad 2 is player 2 (fit 8
    on, 2 PLAYERS in the menu). */
 #define IN_R 0x001
 #define IN_L 0x002
@@ -97,8 +97,7 @@ static volatile int pad_on, menu_req, menu_open, autofire, two_players;
 static volatile uint16_t pad_md, pad_md2, pad_in[2] = { 0xFFFF, 0xFFFF };
 static int st_seq[2], st_hold[2], mode_seq[2], mode_prev[2], go_seq[2], abc_prev[2];
 static int fit8;
-static int peek(uint32_t addr);
-#define CREDITS 0xE003Du
+
 static uint16_t m92_inputs(uint16_t p)
 {
     if ((p & SEGA_CTRL_TYPE) == SEGA_CTRL_NONE || p == 0xFFFF) return 0;
@@ -122,7 +121,10 @@ static void pad_one(int k, uint16_t p)
     if (md && !mode_prev[k] && !mode_seq[k]) mode_seq[k] = 1;
     mode_prev[k] = md;
     const int abc = there && (p & (SEGA_CTRL_A | SEGA_CTRL_B | SEGA_CTRL_C | SEGA_CTRL_X | SEGA_CTRL_Y | SEGA_CTRL_Z));
-    if (abc && !abc_prev[k] && !go_seq[k] && fit8 && peek(CREDITS) > 0) go_seq[k] = 1;   /* (a credit: the start) */
+    if (abc && !abc_prev[k] && !go_seq[k]) go_seq[k] = 1;
+    /* (V27, docs/50) every new press of A / B / C is a start, with no read of the credits (V26 read them through the poke
+       port: after the first demo they read 0 on the console). MAME: a start with no credit does nothing, a start in play
+       does nothing (cr.lua), a start in the attract demo with a credit begins a game. */
     abc_prev[k] = abc;
     if (st_seq[k]) { if (st_seq[k] <= 6) b |= IN_COIN; if (++st_seq[k] > 12) st_seq[k] = 0; }
     if (go_seq[k]) { if (go_seq[k] <= 6) b |= IN_START; if (++go_seq[k] > 12) go_seq[k] = 0; }
@@ -421,7 +423,13 @@ static int peek(uint32_t addr)                                      /* a byte of
 {
     const uint32_t w = (addr - 0xE0000u) >> 1;
     (void)M_R(R_POKE_A(w & 0x7FFF));
-    for (int n = 0; n < 64; n++) if (!(M_R(R_PEEK_BUSY) & 1)) { const uint16_t v = M_R(R_PEEK); return (addr & 1) ? v >> 8 : v & 0xFF; }
+    /* (V27, docs/50) every read here twice and the word read until two agree: a single window read on the console can
+       give the previous read's value (docs/16, docs/43) - the peek's word then read as the busy register's 0 */
+    for (int n = 0; n < 64; n++) if (!(M_P(R_PEEK_BUSY) & 1)) {
+        uint16_t v = M_P(R_PEEK);
+        for (int t = 0; t < 4; t++) { const uint16_t v2 = M_P(R_PEEK); if (v2 == v) break; v = v2; }
+        return (addr & 1) ? v >> 8 : v & 0xFF;
+    }
     return -1;
 }
 /* the stage select (docs/09; the owner: "add level loading to the options"): as MiSTer's "Starting Stage" cheats
@@ -463,7 +471,12 @@ static void cheats_poke(void)                                       /* (every bl
     /* (V25, docs/48) only while a game is in play (0xE229D, the game's state: 1 in play; 9 the ship's launch, 8 / 0x0B / 3
        an area's end, 0 the title and the attract mode - MAME). INFINITE LIVES' 6 at 0xE229A on the title screen stops
        the game from starting: a coin counts, START does nothing (MAME, the poke alone). */
-    if (peek(GAME_STATE) != GAME_IN_PLAY) return;
+    /* (V27, docs/50) and only in a game a player started: the attract demo is in play too (state 1) but never passes the
+       ship's launch (9) - MAME */
+    static int real_game;
+    const int st = peek(GAME_STATE);
+    if (st == 9) real_game = 1; else if (st == 0) real_game = 0;
+    if (st != GAME_IN_PLAY || !real_game) return;
     if (opt_stage && peek(STAGE_ADDR) == STAGE_FIRST) poke(STAGE_ADDR, (uint8_t)(STAGE_FIRST + opt_stage));
     for (int c = 0; c < N_CHEAT; c++) if (cheat_on[c])
         for (int k = 0; k < 3; k++) {
