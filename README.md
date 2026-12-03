@@ -55,6 +55,7 @@ The M92 core lives here (`fpga/`).
 | [docs/45](docs/45_V22_AUDIO_CHECK_AND_WHO_DOES_WHAT.md), 2 Dec 2026 | V22's audio against MAME: no sound where MAME is silent, none missing; 333 of 376 audible commands rise on the console too, the rest masked in the demos' busiest moments. A table of what each part (FPGA, PSRAM, SRAM, MCU, 68000, VDPs, SH2s, PWM) does | the console: audio as MAME's |
 | [docs/46](docs/46_V23_NO_WHITE_SHIP.md), 2 Dec 2026 | V23: the ship's white blink removed - two bytes of the CPU ROM changed by `m92_cart.sh` (the white palette's call, and padding that keeps ROM H0's sum); with INVULNERABLE the ship was white all game on the console (the 32X shows one frame in two) | kit `sd_v23_core0209` |
 | [docs/47](docs/47_V24_THE_SHIP_UPSIDE_DOWN_A_POKE_MOVED.md), 2 Dec 2026 | V24: the ship upside down and backwards - a cheat's poke written at the next poke's address (the SRAM writer's wait; INVULNERABLE's 0x60 into the ship's flip bits). `poke()` waits after each write; bench: 49 moved -> 0, the ship right | kit `sd_v24_core0209` |
+| [docs/48](docs/48_V25_START_WORKS_AGAIN_STAGE_RESTART_GONE.md), 2 Dec 2026 | V25: START starts the game again - INFINITE LIVES' byte poked on the title screen stopped it (MAME); the cheats now only while the game is in play (0xE229D = 1). STAGE and RESTART removed from the menu | kit `sd_v25_core0209` |
 
 You need your own `rtypeleo` ROM set. None of it is in this repository.
 Work folder: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX`. Read [CLAUDE.md](CLAUDE.md) first.

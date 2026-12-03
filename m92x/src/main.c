@@ -421,6 +421,8 @@ static int peek(uint32_t addr)                                      /* a byte of
    stage is cleared the byte moves on and the cheat no longer matches. R-Type Leo's byte (0xE21D7, 0 = Area 1) found in
    MAME (tools/m0/stage.lua: the RAM at each area), checked in MAME: the game starts at the chosen one (its music). */
 #define STAGE_ADDR 0xE21D7u
+#define GAME_STATE 0xE229Du
+#define GAME_IN_PLAY 1
 #define STAGE_FIRST 0
 #define N_STAGE 6
 static const char *const stage_name[N_STAGE] = { "AREA 1", "AREA 2", "AREA 3", "AREA 4", "AREA 5", "FINAL AREA" };
@@ -450,6 +452,10 @@ static void cheats_poke(void)                                       /* (every bl
        not ready since the core's start or reset and then ready. Saved cheats were poked from the first blank - into the
        RAM the game was testing: WORK RAM BYTE / WORD CHECK NG, the game stopped (and a RESTART with them on the same) */
     if (!fit8 || hs_state == 0) return;
+    /* (V25, docs/48) only while a game is in play (0xE229D, the game's state: 1 in play; 9 the ship's launch, 8 / 0x0B / 3
+       an area's end, 0 the title and the attract mode - MAME). INFINITE LIVES' 6 at 0xE229A on the title screen stops
+       the game from starting: a coin counts, START does nothing (MAME, the poke alone). */
+    if (peek(GAME_STATE) != GAME_IN_PLAY) return;
     if (opt_stage && peek(STAGE_ADDR) == STAGE_FIRST) poke(STAGE_ADDR, (uint8_t)(STAGE_FIRST + opt_stage));
     for (int c = 0; c < N_CHEAT; c++) if (cheat_on[c])
         for (int k = 0; k < 3; k++) {
@@ -553,15 +559,14 @@ static void hs_step(void)                                           /* (the main
     if (d) { hs_dirty = 1; hs_dirty_t = gTicks; return; }
     if (hs_dirty && gTicks - hs_dirty_t >= 180) { hs_dirty = 0; sav_write(); }
 }
-enum { M_RESUME, M_LIVES, M_DIFF, M_CONT, M_DEMO, M_STAGE, M_CHEAT0 };
+enum { M_RESUME, M_LIVES, M_DIFF, M_CONT, M_DEMO, M_CHEAT0 };   /* (V25: STAGE and RESTART gone - the owner) */
 #define M_AUTO      (M_CHEAT0 + N_CHEAT)
 #define M_TWO       (M_AUTO + 1)
 #define M_SMOOTH    (M_AUTO + 2)
 #define M_COPY      (M_AUTO + 3)
-#define M_RESTART   (M_AUTO + 4)
-#define M_STATUS    (M_AUTO + 5)
-#define M_CREDITS   (M_AUTO + 6)
-#define M_N         (M_AUTO + 7)
+#define M_STATUS    (M_AUTO + 4)
+#define M_CREDITS   (M_AUTO + 5)
+#define M_N         (M_AUTO + 6)
 static void menu_text(int row, const char *t, int sel, int grey)
 {
     char b[44], *p = strs(b, sel ? "> " : "  "); strs(p, t);
@@ -588,7 +593,6 @@ static void menu_draw(int sel)
             p = strs(b, "DIFFICULTY      < "); p = strs(p, diff_name[opt_diff]); strs(p, " >"); menu_text(M_DIFF, b, sel == M_DIFF, 0);
             menu_text(M_CONT, opt_nocont ? "CONTINUE        < NO >" : "CONTINUE        < YES >", sel == M_CONT, 0);
             menu_text(M_DEMO, opt_demo ? "DEMO SOUNDS     < ON >" : "DEMO SOUNDS     < OFF >", sel == M_DEMO, 0);
-            p = strs(b, "STAGE           < "); p = strs(p, stage_name[opt_stage]); strs(p, " >"); menu_text(M_STAGE, b, sel == M_STAGE, !fit8);
             for (int c = 0; c < N_CHEAT; c++) {
                 p = strs(b, cheats[c].name); while (p < b + 15) *p++ = ' '; *p = 0;   /* (15 + " < " = the 18th letter) */
                 strs(p, cheat_on[c] ? " < ON >" : " < OFF >"); menu_text(M_CHEAT0 + c, b, sel == M_CHEAT0 + c, !fit8);
@@ -597,14 +601,11 @@ static void menu_draw(int sel)
             menu_text(M_TWO, two_players ? "2 PLAYERS       < ON >" : "2 PLAYERS       < OFF >", sel == M_TWO, !fit8);
             menu_text(M_SMOOTH, smooth == 2 ? "SMOOTH 30       < AUTO >" : smooth ? "SMOOTH 30       < ON >" : "SMOOTH 30       < OFF >", sel == M_SMOOTH, 0);
             menu_text(M_COPY, primed ? "COPY            < SAFE >" : "COPY            < FAST >", sel == M_COPY, 0);
-            menu_text(M_RESTART, "RESTART", sel == M_RESTART, !fit8);
             menu_text(M_STATUS, status == 2 ? "SCREEN DIAGS    < FULL >" : status ? "SCREEN DIAGS    < ON >" : "SCREEN DIAGS    < OFF >", sel == M_STATUS, 0);
             menu_text(M_CREDITS, "CREDITS", sel == M_CREDITS, 0);
             const int y = 26 + M_N * 9 + 2;
             if (sel == M_LIVES || sel == M_DIFF || sel == M_CONT || sel == M_DEMO) text(40, y, "AT THE GAME'S NEXT START", C_GREY);
-            else if (sel == M_STAGE) text(40, y, fit8 ? "A: A NEW GAME THERE NOW" : "NEEDS THE FIT 8 CORE", C_GREY);
             else if (sel == M_TWO) text(40, y, "PAD 2 PLAYS PLAYER 2", C_GREY);
-            else if (sel == M_RESTART) text(40, y, "A: THE GAME FROM ITS START", C_GREY);
             else if (sel == M_SMOOTH) text(40, y, smooth == 2 ? "EVEN 30 ONLY WHEN 60 CANNOT BE" : "AN EVEN 30 PICTURES A SECOND", C_GREY);
             else if (sel == M_STATUS) text(40, y, "ON: ONE LINE  FULL: TWO LINES", C_GREY);
             else if (sel == M_COPY) text(40, y, "FAST: ~10 % QUICKER; WRONG DOTS?", C_GREY);
@@ -664,7 +665,6 @@ static void menu(void)
             if (sel == M_DIFF) opt_diff = (opt_diff + (d ? d : 1) + 4) & 3;
             if (sel == M_CONT) opt_nocont ^= 1;
             if (sel == M_DEMO) opt_demo ^= 1;
-            if (sel == M_STAGE && fit8 && d) opt_stage = (opt_stage + d + N_STAGE) % N_STAGE;
             if (sel >= M_CHEAT0 && sel < M_AUTO && fit8) cheat_on[sel - M_CHEAT0] ^= 1;
             if (sel == M_AUTO) autofire ^= 1;
             if (sel == M_TWO && fit8) two_players ^= 1;
@@ -675,8 +675,6 @@ static void menu(void)
         if (hit & SEGA_CTRL_B) break;
         if (act) {
             if (sel == M_RESUME) break;
-            if (sel == M_RESTART && fit8) { restart = 1; break; }
-            if (sel == M_STAGE && fit8) { restart = 2; break; }    /* (docs/16) a new game in that stage now */
             if (sel == M_CREDITS) credits_page = 1;
         }
         menu_draw(sel);
