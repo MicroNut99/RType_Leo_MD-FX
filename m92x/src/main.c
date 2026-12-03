@@ -13,7 +13,7 @@
  *      with its palette; the pad to the core's inputs at each blank; the game's sound commands (the core's sound log) to
  *      MD+'s tracks.
  * ALL OF IT RUNS FROM SDRAM (mars_ram.ld): once the core runs both PSRAM chips are its own.
- * STATUS (on in this build: M92_STATUS): a line at the picture's foot - P pictures shown a second, S the core's frames
+ * STATUS (off by default since V22: M92_STATUS, the menu's SCREEN DIAGS): a line at the picture's foot - P pictures shown a second, S the core's frames
  * a second, C the last copy's time / the second's slowest in ms, W the last picture's run words (thousands; B: the
  * picture packed, 8 bits a pixel - the core's choice past 35,840 runs), L pictures
  * missed, X pictures cut by the core (the last good one shown), F pictures in the fixed palette, D the pixels its writer
@@ -28,7 +28,7 @@
 #define M92_VER "V01"
 #endif
 #ifndef M92_STATUS
-#define M92_STATUS 1
+#define M92_STATUS 0
 #endif
 
 volatile uint32_t gTicks = 0;
@@ -501,7 +501,7 @@ static void sav_load(void)                                          /* (at the s
     if (!sav_ok) { for (int i = 0; i < 256; i++) sav[i] = 0; return; }
     const uint8_t *o = sav + SAV_OPT;
     opt_lives = o[0] & 3; opt_diff = o[1] & 3; opt_nocont = o[2] & 1; opt_demo = o[3] & 1;
-    autofire = o[4] & 1; two_players = fit8 && (o[5] & 1); smooth = o[6] <= 2 ? o[6] : 0; primed = o[7] & 1; status = o[8] <= 2 ? o[8] : 1;
+    autofire = o[4] & 1; two_players = fit8 && (o[5] & 1); smooth = o[6] <= 2 ? o[6] : 0; primed = o[7] & 1; status = o[8] <= 2 ? o[8] : 0;
     for (int c = 0; c < N_CHEAT; c++) cheat_on[c] = fit8 && ((o[9] >> c) & 1);
 }
 static void sav_write(void)                                         /* (the options now, the table when it is the game's) */
@@ -747,7 +747,7 @@ int main(void)
        last longer one (its cart address, chip, length) - the second status line shows them, so SCREEN DIAGS goes to FULL */
     const int srec = ver >= 0x0207 && ver < 0x0300;
     { extern int sfx_fxbuf; sfx_fxbuf = ver >= 0x0209 && ver < 0x0300; }   /* (docs/42) the effects through the window */
-    if (srec && status == 1) status = 2;
+    /* (V22: the owner, 2 Dec - SCREEN DIAGS off unless asked for in the menu; V18-V21 set FULL here) */
     uint16_t sr_last = 0; uint32_t sr_acc = 0, sr_show = 0, sr_hi = 0, sr_lo = 0;
     uint16_t dg_last[3] = { 0, 0, 0 }; uint32_t dg_acc[3] = { 0, 0, 0 }, dg_show[3] = { 0, 0, 0 };
     if (fitn >= 10) for (int k = 0; k < 3; k++) dg_last[k] = M_R(R_DG(k));

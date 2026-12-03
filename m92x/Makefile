@@ -1,10 +1,10 @@
 # m92x - the 32X program of the M92 cart (R-Type Leo MD-FX): Mega Man X CD32X's mmx32x Makefile
 # (the BootCamp's hello/, MIT) with every SH2 file's code in SDRAM (mars_ram.ld).
-#   make ROOTDIR=/opt/toolchains/sega [M92_VER=V01] [M92_STATUS=1]   -> m92x.32x (the program: bank 0)
+#   make ROOTDIR=/opt/toolchains/sega [M92_VER=V01] [M92_STATUS=0]   -> m92x.32x (the program: bank 0)
 # tools/m92_cart.sh puts the core's ROMs beside it.
 ROOTDIR ?= /opt/toolchains/sega
 M92_VER ?= V01
-M92_STATUS ?= 1
+M92_STATUS ?= 0
 M92_BOARD = 0x00
 M92_TOP = 16
 

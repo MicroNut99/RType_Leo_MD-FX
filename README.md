@@ -51,6 +51,7 @@ The M92 core lives here (`fpga/`).
 | [docs/41](docs/41_V19_SAVED_CHEATS_AND_THE_RAM_TEST.md), 2 Dec 2026 | Saved cheats were poked from the first blank, into the RAM the game was testing (WORK RAM NG, the game lost after RESTART or a reload). V19: the cheats and the stage select wait for the RAM test (`hs_state`) | the console: open |
 | [docs/42](docs/42_THE_EFFECTS_THROUGH_THE_WINDOW_CORE_0209_V20.md), 2 Dec 2026 | With DEMO SOUNDS on, every cart effect was noise: core 0x0208's late grant leaves the SH2's 7-clock read no time. Core 0x0209 fetches the effects into a 512-word buffer in the window (PSRAM channel 3); V20 reads them there - no PSRAM read through the mapper while the core runs. Bench: 20 fills, 0 words wrong. Built: seed 1 in kit `sd_v20_core0209` | the console: open |
 | [docs/43](docs/43_THE_AUDIO_AGAINST_MAME_V21.md), 2 Dec 2026 | The console's audio against MAME's (aligned: MAME + 47.6 s): the title and demos match; extra bursts of old shot sounds over the silent BEST PILOTS screen = the sound log's pointer read stale, old commands replayed. V21 reads the pointer and entries until two reads agree. Also measured: 8-17 dB less treble above 3-5 kHz (the PWM's output) | the console: open |
+| [docs/44](docs/44_V22_SCREEN_DIAGS_OFF.md), 2 Dec 2026 | V22: SCREEN DIAGS off by default (the owner); the menu still turns them on | |
 
 You need your own `rtypeleo` ROM set. None of it is in this repository.
 Work folder: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX`. Read [CLAUDE.md](CLAUDE.md) first.
