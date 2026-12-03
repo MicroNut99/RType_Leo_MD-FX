@@ -14,6 +14,7 @@
 # SFX=<the effects file> (docs/08, tools/sfx/m92_sfx.py): at cart 0x480000 (banks 9-14, after chip 0's ROMs; the 68000
 # puts them in windows 1-5 and 7). VERSION=Vnn (V01), M92_STATUS=0|1 (1). MUSIC_CUE=<the mdplus .cue> (docs/02): its text again as <name>.cue in <out>,
 # the name MD+ looks for (the tracks it names must be copied beside it). ROOTDIR: the toolchain (/opt/toolchains/sega).
+# NOFLASH=0: the ROM as it is (by default two bytes of the CPU ROM are changed: docs/46, the ship's white blink).
 set -e
 SDR=$(readlink -f "$1"); O=$2; REPO=$(cd "$(dirname "$0")/.." && pwd)
 R="${ROOTDIR:-/opt/toolchains/sega}"; V="${VERSION:-V01}"
@@ -23,11 +24,17 @@ T=$(mktemp -d); cp -r "$REPO/m92x/." "$T/"; rm -rf "$T/build" "$T"/*.elf "$T"/*.
 make -C "$T" ROOTDIR="$R" M92_VER="$V" M92_STATUS="${M92_STATUS:-1}" > "$O/${NAME}_build.log" 2>&1 \
   || { tail -20 "$O/${NAME}_build.log"; exit 1; }
 python3 - "$T/m92x.32x" "$SDR" "$O/$NAME.32X" "${SFX:-}" <<'PYEOF'
-import sys
+import sys, os
 prog, sdrp, out, sfx = sys.argv[1:5]
 p = open(prog, 'rb').read(); sdr = open(sdrp, 'rb').read()
 assert p[0x100:0x108] == b'SEGA SSF' and len(p) <= 0x100000, 'the program must fit banks 0-1'
 assert len(sdr) == 0x1000000, 'not a 16 MB .sdr'
+if os.environ.get('NOFLASH', '1') != '0':      # docs/46: no white blink of the ship (the 32X shows one frame in two:
+    sdr = bytearray(sdr)                        # the blink was a ship white all through its invulnerable time)
+    assert sdr[0x13A6:0x13A9] == b'\xe8\x12\x00' and sdr[0x7F001] == 0, 'not the R-Type Leo (World) ROM this patch is for'
+    sdr[0x13A7] = 0x01                          # 13A6 call 13BBh (the white palette 1ABh) -> call 13AAh (the ship's own)
+    sdr[0x7F001] = 0x11                         # padding in ROM H0 takes the 0x11 back: the boot's ROM H0 CHECK stays OK
+    print('the ship\'s white blink removed (NOFLASH=0 keeps it)')
 CHIP_BASE = (0x100000, 0x000000); CHIP_FILE = (0x000000, 0x800000)
 def pack(a):                                    # m92_psram.sv's pack(): the chip's byte offset of the core's word pair
     o = (a >> 2) << 1

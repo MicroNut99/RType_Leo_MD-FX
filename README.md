@@ -53,6 +53,7 @@ The M92 core lives here (`fpga/`).
 | [docs/43](docs/43_THE_AUDIO_AGAINST_MAME_V21.md), 2 Dec 2026 | The console's audio against MAME's (aligned: MAME + 47.6 s): the title and demos match; extra bursts of old shot sounds over the silent BEST PILOTS screen = the sound log's pointer read stale, old commands replayed. V21 reads the pointer and entries until two reads agree. Also measured: 8-17 dB less treble above 3-5 kHz (the PWM's output) | the console: open |
 | [docs/44](docs/44_V22_SCREEN_DIAGS_OFF.md), 2 Dec 2026 | V22: SCREEN DIAGS off by default (the owner); the menu still turns them on | |
 | [docs/45](docs/45_V22_AUDIO_CHECK_AND_WHO_DOES_WHAT.md), 2 Dec 2026 | V22's audio against MAME: no sound where MAME is silent, none missing; 333 of 376 audible commands rise on the console too, the rest masked in the demos' busiest moments. A table of what each part (FPGA, PSRAM, SRAM, MCU, 68000, VDPs, SH2s, PWM) does | the console: audio as MAME's |
+| [docs/46](docs/46_V23_NO_WHITE_SHIP.md), 2 Dec 2026 | V23: the ship's white blink removed - two bytes of the CPU ROM changed by `m92_cart.sh` (the white palette's call, and padding that keeps ROM H0's sum); with INVULNERABLE the ship was white all game on the console (the 32X shows one frame in two) | kit `sd_v23_core0209` |
 
 You need your own `rtypeleo` ROM set. None of it is in this repository.
 Work folder: `S:\KoboPort\sega-toolchain-12.1\sega\RType_Leo_MD-FX`. Read [CLAUDE.md](CLAUDE.md) first.
